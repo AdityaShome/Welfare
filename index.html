@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welfare Scheme Finder</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo">🇮🇳</div>
+      <div><h1 id="title">Welfare Scheme Finder</h1><p id="sub"></p></div>
+    </div>
+    <div class="tools">
+      <span class="badge"><b id="count">0</b> schemes</span>
+      <button id="tts" class="icon" title="Voice output">🔊</button>
+      <button id="lang" class="pill">हिन्दी</button>
+    </div>
+  </header>
+  <main id="messages" aria-live="polite"></main>
+  <div id="chips" class="chips"></div>
+  <form id="form" autocomplete="off">
+    <button type="button" id="mic" class="icon mic" title="Voice input">🎤</button>
+    <input id="input" type="text" placeholder="Type your answer…" list="statelist">
+    <button id="send" type="submit">Send</button>
+  </form>
+  <datalist id="statelist"></datalist>
+</div>
+<script src="schemes.js"></script>
+<script src="verified.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

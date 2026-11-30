@@ -1,0 +1,25 @@
+[
+  {
+    "id": "pm-kisan",
+    "name_en": "Pradhan Mantri Kisan Samman Nidhi",
+    "name_hi": "NOT STATED",
+    "level": "central",
+    "state": null,
+    "benefit_en": "Financial benefit of Rs. 6000 per annum per family payable in three equal installments of Rs 2000 each, every four months.",
+    "benefit_hi": "NOT STATED",
+    "age_min": null,
+    "age_max": null,
+    "gender": "any",
+    "max_annual_income_inr": null,
+    "income_rule_note": "NOT STATED. No income limit; exclusions apply instead (income tax payers in last assessment year, pensioners with monthly pension of Rs.10,000/- or more excluding MTS/Class IV/Group D).",
+    "occupation": "Landholding farmers' families",
+    "category": "any",
+    "disability_required": false,
+    "other_conditions": "All landholding farmers' families which have cultivable land holding in their names. Excluded: all institutional land holders; families with a member who is a former/present constitutional post holder, Minister/State Minister, MP/MLA/MLC, Mayor of Municipal Corporation, Chairperson of District Panchayat; serving/retired Central/State Govt officers and employees (excluding MTS/Class IV/Group D); retired pensioners with monthly pension Rs.10,000/- or more; income tax payers in last assessment year; registered Doctors, Engineers, Lawyers, Chartered Accountants, Architects practising. Eligibility checker on the page also asks about Indian citizenship and Non-resident Indian status.",
+    "documents_required": ["Aadhaar Card", "Landholding papers", "Savings Bank Account."],
+    "official_apply_url": "NOT VERIFIED. myScheme page shows 'Sign in to apply' and an 'Apply Now' button via UMANG. Page also links https://pmkisan.gov.in/registrationformnew.aspx (not opened).",
+    "source_url": "https://www.myscheme.gov.in/schemes/pm-kisan",
+    "status": "active",
+    "last_updated_on_page": "NOT STATED (footer shows 'Last Updated On : 18/09/2026 | v-3.1.27', which is site-wide, not scheme-specific)"
+  }
+]

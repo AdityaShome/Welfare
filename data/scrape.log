@@ -1,0 +1,58 @@
+ok   pmkisan pm-kisan | Pradhan Mantri Kisan Samman Nidhi
+ok   pmfby pmfby | Pradhan Mantri Fasal Bima Yojna (PMFBY)
+ok   kcc kcc | Kisan Credit Card
+ok   pmkmy pmkmdy | Pradhan Mantri Kisan Maandhan Yojana
+ok   pmmsy pmmsy | Pradhan Mantri Matsya Sampada Yojana
+ok   eshram vssay | Viranarayan Singh Shram Ann Yojana
+ok   pmsym pm-sym | Pradhan Mantri Shram Yogi Maan-dhan
+ok   apy apy | Atal Pension Yojana
+ok   pmjjby pmjjby | Pradhan Mantri Jeevan Jyoti Bima Yojana
+ok   pmsby pmsby | Pradhan Mantri Suraksha Bima Yojana
+ok   pmjdy pmjdy | Pradhan Mantri Jan Dhan Yojana
+ok   pmjay maayr | Mukhyamantri Ayushman Aarogya Yojana
+ok   vayvandana maayr | Mukhyamantri Ayushman Aarogya Yojana
+ok   pmmvy pmmvy | Pradhan Mantri Matru Vandana Yojana
+ok   pmay pmay-u | Pradhan Mantri Awas Yojana - Urban
+ok   pmuy pmuy | Pradhan Mantri Ujjwala Yojana
+ok   nfsa nfssaayprcuk | National Food Security Scheme (Antyodaya Anna Yojana - Pink Ration Card) - Uttarakhand
+ok   suryaghar pmv | PM Vishwakarma
+ok   ssy spksy | Savitribai Phule Kishori Samriddhi Yojana
+ok   mahilasamman mssc | Mahila Samman Savings Certificate
+  title mismatch sui -> Stand-Up India
+FAIL standup
+ok   mudra pmmy | Pradhan Mantri Mudra Yojana
+ok   pmegp pmegp | Prime Minister's Employment Generation Programme
+ok   svanidhi pm-svanidhi | PM Street Vendor’s AtmaNirbhar Nidhi (PM SVANidhi)
+ok   vishwakarma pmv | PM Vishwakarma
+ok   pmkvy pmkvy-rpl | Pradhan Mantri Kaushal Vikas Yojana - Recognition Of Prior Learning
+ok   pmsc pmssc | Post Matric Scholarship For Scheduled Caste
+ok   pmst icar-pms-scstc | ICAR - Post Matric Scholarship For Scheduled Caste / Scheduled Tribes Candidates
+ok   yasasvi pmyasasvipmsobcebcdnts | PM-YASASVI: Pre-Matric Scholarship for OBC, EBC and DNT Students
+ok   nmmss nmmss | National Means-cum-Merit Scholarship Scheme
+ok   cssscholar csss-cus | Pradhan Mantri Uchchatar Shiksha Protsahan (PM-USP) Central Sector Scheme of Scholarship for College and University students
+ok   divyangsch postmssd | Post Matric Scholarship for students with Disabilities - DNH & DD
+ok   ignoaps ignoaps-sikkim | Indira Gandhi National Old Age Pension Scheme - Sikkim
+ok   scss scss | Senior Citizens Saving Scheme
+  title mismatch rvy -> Raah-Veer Yojana
+FAIL vayoshri
+ok   igndps igndps | Indira Gandhi National Disability Pension Scheme
+ok   adip atdfpaaa | Assistance to Disabled for Purchase of Aids and Appliances
+ok   ladli cmlby | Chief Minister Ladli Behna Yojana
+  title mismatch mmlby -> Mukhyamantri - Majhi Ladki Bahin Yojana
+FAIL ladki
+ok   gruhalakshmi gls | Griha Lakshmi Scheme
+FAIL kmut
+FAIL pudhumai
+FAIL rythu
+ok   kanyashree wbkanyashree | Kanyashree Prakalpa
+ok   lakshmir lbs-wb | Lakshmir Bhandar Scheme
+ok   mahtari mvy | Mahtari Vandan Yojana
+  title mismatch sy -> Shagun Yojana
+FAIL subhadra
+ok   kanyasumangala mkaps | Mukhyamantri Kanya Abhibhawak Pension Scheme
+  title mismatch mkuy -> Mukhya mantri Krishak Udyami Yojana
+FAIL kanyautthan
+  title mismatch mmsy -> Mukhya Mantri Sahara Yojana
+ok   maiyan nsy | Nekar Samman Yojana
+ok   haryanaold oasas | Old Age Samman Allowance
+ok   keralapension ssps | Social Security Pension Scheme
