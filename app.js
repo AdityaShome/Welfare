@@ -124,7 +124,7 @@
     d.innerHTML = html;
     msgs.appendChild(d);
     msgs.scrollTop = msgs.scrollHeight;
-    if (who === "bot" && speakOn) speak(plain != null ? plain : d.textContent);
+    if (who === "bot" && plain !== "") { if (speakOn) speak(plain != null ? plain : d.textContent); else maybeListen(); }
     return d;
   }
   const bot = (text, plain) => bubble(esc(text).replace(/\n/g, "<br>"), "bot", plain || text);
@@ -143,29 +143,81 @@
 
   /* ---------- voice ---------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, listening = false;
+  /* Hands-free voice mode: tap 🎤 once -> it listens after every spoken question until tapped again.
+   * The mic is paused while the bot is speaking (so it never hears itself), duplicate phrases are
+   * ignored, and every failure is explained instead of being swallowed. */
+  let rec = null, voiceMode = false, listening = false, speaking = false;
+  let speakId = 0, lastT = "", lastAt = 0, silent = 0, listenTimer = null, fileNoted = false;
+
+  function say(en, hi) { bubble(esc(L(en, hi)), "bot", ""); }   // visible message, not spoken
+
   function speak(text) {
-    if (!("speechSynthesis" in window)) return;
+    if (!("speechSynthesis" in window)) { maybeListen(); return; }
+    stopListen();
     speechSynthesis.cancel();
+    const id = ++speakId;
     const u = new SpeechSynthesisUtterance(text.replace(/[₹•✓✗]/g, m => (m === "₹" ? "rupees " : "")));
     u.lang = lang === "hi" ? "hi-IN" : "en-IN";
     const v = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").toLowerCase().startsWith(u.lang.toLowerCase()))
            || speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
     if (v) u.voice = v;
+    speaking = true;
+    const done = () => { if (id === speakId) { speaking = false; maybeListen(); } };
+    u.onend = done; u.onerror = done;
     speechSynthesis.speak(u);
   }
-  function toggleMic() {
-    if (!SR) { bot(L("Voice input isn't supported in this browser. Please use Chrome or Edge.", "इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है। कृपया Chrome या Edge उपयोग करें।")); return; }
-    if (listening) { rec.stop(); return; }
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
+
+  function setMicUI() { micBtn.classList.toggle("on", voiceMode); micBtn.title = voiceMode ? L("Mic is ON – tap to turn off", "माइक चालू है – बंद करने के लिए दबाएँ") : L("Voice input", "वॉइस इनपुट"); }
+
+  function stopListen() { if (rec) { try { rec.abort(); } catch (e) {} } listening = false; }
+
+  function maybeListen() {
+    clearTimeout(listenTimer);
+    listenTimer = setTimeout(() => { if (voiceMode && !speaking && !listening) startListen(); }, 500);
+  }
+
+  function startListen() {
     rec = new SR();
     rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    rec.interimResults = false;
-    rec.onstart = () => { listening = true; micBtn.classList.add("on"); };
-    rec.onend = () => { listening = false; micBtn.classList.remove("on"); };
-    rec.onerror = () => { listening = false; micBtn.classList.remove("on"); };
-    rec.onresult = e => { const t = e.results[0][0].transcript; handle(t, t); };
-    rec.start();
+    rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onstart = () => { listening = true; };
+    rec.onend = () => { listening = false; if (voiceMode && !speaking) maybeListen(); };
+    rec.onerror = e => {
+      listening = false;
+      if (e.error === "no-speech") {
+        if (++silent >= 3) { voiceMode = false; setMicUI(); say("Mic paused because I heard nothing. Tap 🎤 to continue.", "कुछ सुनाई नहीं दिया, इसलिए माइक रुका है। जारी रखने के लिए 🎤 दबाएँ।"); }
+        return;
+      }
+      if (e.error === "aborted") return;
+      voiceMode = false; setMicUI();
+      if (e.error === "not-allowed" || e.error === "service-not-allowed")
+        say("Microphone access is blocked. Click the 🔒 icon in the address bar → allow Microphone, then tap 🎤 again. (Tip: open the app at http://localhost:5173 so the browser remembers this choice.)",
+            "माइक की अनुमति बंद है। एड्रेस बार में 🔒 पर क्लिक करके माइक की अनुमति दें, फिर 🎤 दबाएँ। (सुझाव: ऐप को http://localhost:5173 पर खोलें ताकि ब्राउज़र चुनाव याद रखे।)");
+      else if (e.error === "audio-capture") say("No microphone was found. Please connect one.", "कोई माइक नहीं मिला। कृपया माइक जोड़ें।");
+      else if (e.error === "network") say("Voice recognition needs an internet connection (the browser uses an online speech service).", "वॉइस पहचान के लिए इंटरनेट चाहिए (ब्राउज़र ऑनलाइन सेवा उपयोग करता है)।");
+      else say("Voice input stopped (" + e.error + "). Tap 🎤 to try again.", "वॉइस इनपुट रुक गया (" + e.error + ")। फिर से 🎤 दबाएँ।");
+    };
+    rec.onresult = e => {
+      const r = e.results[e.resultIndex]; if (!r || !r.isFinal) return;
+      const t = r[0].transcript.trim(), now = Date.now();
+      if (!t || (t === lastT && now - lastAt < 4000)) return;      // ignore duplicate deliveries
+      lastT = t; lastAt = now; silent = 0;
+      handle(t, t);
+    };
+    try { rec.start(); } catch (e) { /* already started */ }
+  }
+
+  function toggleMic() {
+    if (!SR) { say("Voice input isn't supported in this browser. Please use Chrome or Edge.", "इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है। कृपया Chrome या Edge उपयोग करें।"); return; }
+    if (voiceMode) { voiceMode = false; stopListen(); clearTimeout(listenTimer); setMicUI(); return; }
+    if (location.protocol === "file:" && !fileNoted) {
+      fileNoted = true;
+      say("Note: you opened this as a local file, so the browser asks for the mic every time. Run  node serve.js  and open http://localhost:5173 to make it remember.",
+          "ध्यान दें: आपने इसे लोकल फ़ाइल के रूप में खोला है, इसलिए ब्राउज़र हर बार माइक की अनुमति माँगेगा। node serve.js चलाकर http://localhost:5173 खोलें।");
+    }
+    voiceMode = true; silent = 0; setMicUI();
+    if ("speechSynthesis" in window) { speakId++; speechSynthesis.cancel(); speaking = false; }
+    startListen();
   }
 
   /* ---------- eligibility engine ---------- */
@@ -238,7 +290,7 @@
 
   function eligibleCard(s, r) {
     return `<div class="card ok">
-      <div class="ctitle">${esc(tx(s.name))} <span class="tag">${s.level === "state" ? L("State", "राज्य") : L("Central", "केंद्र")}</span></div>
+      <div class="ctitle">${esc(tx(s.name))} <span class="tag">${s.level === "state" ? L("State", "राज्य") : L("Central", "केंद्र")}</span><span class="pill-ok">${L("Eligible", "पात्र")}</span></div>
       <div class="benefit">🎁 ${esc(tx(s.benefit))}</div>
       <div class="sec">✅ ${L("Why you qualify", "आप क्यों पात्र हैं")}</div>${li(r.pass.map(tx))}
       ${r.note ? `<div class="note">⚠ ${L("Also check:", "यह भी देखें:")} ${esc(tx(r.note))}</div>` : ""}
@@ -267,6 +319,7 @@
     bot(L("⚠ Eligibility is indicative, based on public guidelines. Please confirm on the official portal before applying. Type a scheme name to see why you do or don't qualify, or press Start over.",
           "⚠ पात्रता सार्वजनिक दिशानिर्देशों पर आधारित एक संकेत है। आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें। किसी योजना का नाम लिखें, या फिर से शुरू करें।"));
     setChips([{ l: L("↻ Start over", "↻ फिर से शुरू करें"), v: "__restart" }]);
+    window.dispatchEvent(new CustomEvent("sahayak:results", { detail: { profile: { ...p }, ids: el.map(x => x.s.id) } }));
   }
 
   function explainScheme(text) {
@@ -316,11 +369,13 @@
       bot(L(`I read that as ${money(+raw)} per year. Type the full amount if that's wrong.`, `मैंने इसे ${money(+raw)} प्रति वर्ष समझा। गलत हो तो पूरी राशि लिखें।`));
     }
     profile[s.key] = v; stepIdx++;
+    window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: { ...profile } } }));
     if (stepIdx < STEPS.length) ask(); else { setChips([]); showResults(); }
   }
 
   function start(keepGreeting) {
     profile = {}; stepIdx = 0; done = false; msgs.innerHTML = ""; setChips([]);
+    window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: {} } }));
     bot(L("Namaste! 🙏 I'll help you find government welfare schemes you may be eligible for. I'll ask a few quick questions. You can type, tap an option, or use the 🎤 mic.",
           "नमस्ते! 🙏 मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद करूँगा जिनके लिए आप पात्र हो सकते हैं। कुछ छोटे प्रश्न पूछूँगा। आप लिख सकते हैं, विकल्प चुन सकते हैं या 🎤 माइक उपयोग कर सकते हैं।"));
     ask();
@@ -331,9 +386,7 @@
     document.documentElement.lang = lang;
     langBtn.textContent = lang === "en" ? "हिन्दी" : "English";
     ttsBtn.textContent = speakOn ? "🔊" : "🔇";
-    $("#title").textContent = L("Welfare Scheme Finder", "कल्याण योजना खोजक");
-    $("#sub").textContent = L("Find government schemes you qualify for", "अपने लिए सरकारी योजनाएँ खोजें");
-    $("#send").textContent = L("Send", "भेजें");
+    window.dispatchEvent(new Event("sahayak:lang"));
   }
   form.addEventListener("submit", e => { e.preventDefault(); handle(input.value); });
   micBtn.onclick = toggleMic;
