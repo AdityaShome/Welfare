@@ -20,6 +20,7 @@
     <a href="#home" data-nav="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg><span data-en="Home" data-hi="होम">Home</span></a>
     <a href="#schemes" data-nav="schemes"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></svg><span data-en="Schemes" data-hi="योजनाएँ">Schemes</span></a>
     <a href="#history" data-nav="history"><svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-2-4.9L14 10h8V2l-3 3A9 9 0 0 0 13 3zm-1 5v5l4 2 .8-1.6-3.3-1.7V8z"/></svg><span data-en="History" data-hi="इतिहास">History</span></a>
+    <a href="#profile" data-nav="profile"><svg viewBox="0 0 24 24"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v3h16v-3c0-2.8-3.6-5-8-5z"/></svg><span data-en="Profile" data-hi="प्रोफ़ाइल">Profile</span></a>
     <a href="#about" data-nav="about"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg><span data-en="About" data-hi="परिचय">About</span></a>
   </nav>
   <div class="scene side-scene" id="sideScene" aria-hidden="true"></div>
@@ -32,7 +33,15 @@
     <div class="seg" role="group" aria-label="Language">
       <button id="langEn" type="button" class="on">🌐 English</button><button id="langHi" type="button">हिन्दी</button>
     </div>
-    <div class="avatar" title="Guest">Q</div>
+    <button type="button" id="loginBtn" class="loginbtn" data-en="Login" data-hi="लॉगिन">Login</button>
+    <div class="usermenu" id="userMenu" hidden>
+      <button type="button" id="avatarBtn" class="avatar" aria-haspopup="true" aria-expanded="false" title="Account">?</button>
+      <div class="dropdown" id="dropdown" hidden>
+        <div class="dname" id="ddName"></div><div class="demail" id="ddEmail"></div>
+        <a href="#profile" id="ddProfile" data-en="Profile" data-hi="प्रोफ़ाइल">Profile</a>
+        <button type="button" id="ddLogout" data-en="Logout" data-hi="लॉगआउट">Logout</button>
+      </div>
+    </div>
     <button id="lang" type="button" hidden></button>
   </header>
 
@@ -55,6 +64,7 @@
           <span data-k="occ">💼 <b data-en="Occupation" data-hi="पेशा">Occupation</b></span>
           <span data-k="income">₹ <b data-en="Income" data-hi="आय">Income</b></span>
           <span data-k="cat">⭐ <b data-en="Category" data-hi="श्रेणी">Category</b></span>
+          <button type="button" id="useProfile" class="useprof" hidden>👤 <b data-en="Use my saved profile" data-hi="मेरी सेव की गई प्रोफ़ाइल उपयोग करें">Use my saved profile</b></button>
         </div>
         <div id="messages" aria-live="polite"></div>
         <div id="chips" class="chips"></div>
@@ -102,14 +112,39 @@
     <button type="button" id="histClear" class="ghost" data-en="Clear history" data-hi="इतिहास मिटाएँ">Clear history</button>
   </section>
 
+  <section id="profile" class="sec">
+    <h2 class="reveal" data-en="Your Profile" data-hi="आपकी प्रोफ़ाइल">Your Profile</h2>
+    <div id="profileBody"></div>
+  </section>
+
   <section id="about" class="sec">
     <h2 class="reveal" data-en="About" data-hi="परिचय">About</h2>
     <div class="panel about reveal">
       <p data-en="Sarkari Sahayak asks a few questions (age, state, occupation, income, category) and matches you with welfare schemes, showing why you qualify, the documents you need and the official link. It also explains why you do not qualify for a scheme." data-hi="सरकारी सहायक कुछ सवाल (आयु, राज्य, पेशा, आय, श्रेणी) पूछकर आपको कल्याणकारी योजनाओं से मिलाता है, और बताता है कि आप क्यों पात्र हैं, कौन से दस्तावेज़ चाहिए और आधिकारिक लिंक क्या है। यह भी बताता है कि किसी योजना के लिए आप पात्र क्यों नहीं हैं।">Sarkari Sahayak asks a few questions (age, state, occupation, income, category) and matches you with welfare schemes, showing why you qualify, the documents you need and the official link. It also explains why you do not qualify for a scheme.</p>
-      <p data-en="Rules come from public scheme pages on myScheme; schemes marked ⚠ have not been checked against an official page yet. This is not an official government service. Always confirm on the official portal before applying." data-hi="नियम myScheme के सार्वजनिक योजना पृष्ठों से लिए गए हैं; ⚠ वाली योजनाएँ अभी आधिकारिक पृष्ठ से जाँची नहीं गई हैं। यह कोई सरकारी सेवा नहीं है। आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें।">Rules come from public scheme pages on myScheme; schemes marked ⚠ have not been checked against an official page yet. This is not an official government service. Always confirm on the official portal before applying.</p>
+      <p data-en="Rules come from public scheme pages on myScheme; rules are indicative summaries of public guidelines. This is not an official government service. Always confirm on the official portal before applying." data-hi="नियम myScheme के सार्वजनिक योजना पृष्ठों से लिए गए हैं; नियम सार्वजनिक दिशानिर्देशों के संकेतात्मक सारांश हैं। यह कोई सरकारी सेवा नहीं है। आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें।">Rules come from public scheme pages on myScheme; rules are indicative summaries of public guidelines. This is not an official government service. Always confirm on the official portal before applying.</p>
     </div>
   </section>
 </div>
+
+<div id="authModal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <button type="button" class="x" id="authClose" aria-label="Close">✕</button>
+    <h3 id="authTitle" data-en="Welcome" data-hi="स्वागत है">Welcome</h3>
+    <div class="tabs" role="tablist">
+      <button type="button" id="tabLogin" class="on" data-en="Login" data-hi="लॉगिन">Login</button>
+      <button type="button" id="tabReg" data-en="Create account" data-hi="खाता बनाएँ">Create account</button>
+    </div>
+    <form id="authForm" autocomplete="on">
+      <label id="nameRow" hidden><span data-en="Name" data-hi="नाम">Name</span><input id="authName" type="text" maxlength="60" autocomplete="name"></label>
+      <label><span data-en="Email" data-hi="ईमेल">Email</span><input id="authEmail" type="email" required maxlength="120" autocomplete="email"></label>
+      <label><span data-en="Password (8+ characters)" data-hi="पासवर्ड (कम से कम 8 अक्षर)">Password (8+ characters)</span><input id="authPass" type="password" required minlength="8" maxlength="128" autocomplete="current-password"></label>
+      <p id="authErr" class="err" role="alert"></p>
+      <button type="submit" id="authGo" class="primary" data-en="Login" data-hi="लॉगिन">Login</button>
+    </form>
+    <p class="fine" data-en="Optional. Your account is stored on the server you run (this computer). Don't reuse an important password." data-hi="वैकल्पिक। आपका खाता उसी सर्वर (इस कंप्यूटर) पर सेव होता है। कोई महत्वपूर्ण पासवर्ड दोबारा उपयोग न करें।">Optional. Your account is stored on the server you run (this computer). Don't reuse an important password.</p>
+  </div>
+</div>
+<div id="toast" class="toast" hidden role="status"></div>
 
 <script src="schemes.js"></script>
 <script src="verified.js"></script>

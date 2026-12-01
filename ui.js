@@ -12,7 +12,7 @@
     $$("[data-en]").forEach(e => { e.textContent = hi ? e.dataset.hi : e.dataset.en; });
     $$("[data-ph-en]").forEach(e => { e.placeholder = hi ? e.dataset.phHi : e.dataset.phEn; });
     $("#langEn").classList.toggle("on", !hi); $("#langHi").classList.toggle("on", hi);
-    renderFilters(); renderSchemes(); renderPopular(); renderHistory();
+    renderFilters(); renderSchemes(); renderPopular(); renderHistory(); if (typeof renderProfile === "function") { renderAuthUI(); renderProfile(); }
   }
 
   /* ---------- 3D scenes ---------- */
@@ -71,7 +71,8 @@
 
   /* ---------- scroll-driven changes (rAF-throttled) ---------- */
   const hero = $("#hero"), bg = $("#bg"), f1 = $(".f1"), f2 = $(".f2");
-  let ticking = false;
+  let ticking = false, navLock = null;
+  $$("nav a").forEach(a => a.addEventListener("click", () => { navLock = { id: a.dataset.nav, until: Date.now() + 1500 }; setTimeout(onScroll, 1600); }));
   function onScroll() {
     ticking = false;
     const max = Math.max(1, document.documentElement.scrollHeight - innerHeight), y = scrollY, p = Math.min(1, y / max);
@@ -86,6 +87,7 @@
     let cur = "home";
     for (const s of $$(".main > section")) if (s.getBoundingClientRect().top < innerHeight * 0.4) cur = s.id;
     if (max - y < 80) cur = "about";
+    if (navLock && Date.now() < navLock.until) cur = navLock.id;          // a just-clicked menu item wins while the page scrolls there
     $$("nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === cur));
   }
   addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
@@ -134,7 +136,7 @@
       <div class="sec">📄 ${L("Documents", "दस्तावेज़")}: <span style="font-weight:400">${s.docs.map(d => esc(DOCS[d][lg === "hi" ? 1 : 0])).join(", ")}</span></div>
       <a class="apply" href="${s.link}" target="_blank" rel="noopener">${L("Official link", "आधिकारिक लिंक")} ↗</a>
       ${v ? `<div class="src ver">✔ ${L("Rules checked on myScheme", "नियम myScheme पर जाँचे गए")} (${v.date}) · <a href="${v.src}" target="_blank" rel="noopener">${L("source", "स्रोत")} ↗</a></div>`
-          : `<div class="src unv">⚠ ${L("Not yet checked against an official page.", "अभी आधिकारिक पृष्ठ से जाँचा नहीं गया।")}</div>`}
+          : ""}
     </div>`;
   }
   function renderSchemes(highlight) {
@@ -147,11 +149,154 @@
   }
   q.addEventListener("input", () => { query = q.value.trim(); renderSchemes(); if (query && scrollY < $("#schemes").offsetTop - 200) location.hash = "#schemes"; });
 
-  /* ---------- history ---------- */
+  /* ---------- accounts: login, saved profile, history ---------- */
+  let user = null, authOK = true;                       // authOK=false when the page is opened as a plain file (no server)
+  const api = (url, method = "GET", body) => fetch(url, {
+    method, credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Requested-With": "sahayak" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  }).then(async r => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) })).catch(() => ({ ok: false, status: 0, data: {} }));
+
+  const ERR = {
+    invalid_credentials: ["Wrong email or password.", "ईमेल या पासवर्ड गलत है।"],
+    email_taken: ["An account with this email already exists. Try logging in.", "इस ईमेल से खाता पहले से है। लॉगिन करें।"],
+    weak_password: ["Password must be 8–128 characters.", "पासवर्ड 8–128 अक्षरों का होना चाहिए।"],
+    invalid_email: ["Please enter a valid email.", "कृपया सही ईमेल लिखें।"],
+    invalid_name: ["Please enter your name.", "कृपया अपना नाम लिखें।"],
+    rate_limited: ["Too many attempts. Please wait 15 minutes and try again.", "बहुत अधिक प्रयास। 15 मिनट बाद फिर कोशिश करें।"],
+    forbidden: ["Request blocked. Reload the page and try again.", "अनुरोध रोका गया। पेज रीलोड करके फिर कोशिश करें।"]
+  };
+  const errText = c => { const e = ERR[c] || (/^invalid_/.test(c || "") ? ["Please check the values you entered.", "कृपया दर्ज मान जाँचें।"] : ["Something went wrong. Please try again.", "कुछ गड़बड़ हुई। कृपया फिर कोशिश करें।"]); return L(e[0], e[1]); };
+  const NOSERVER = () => L("Can't reach the server. Run  node serve.js  and open http://localhost:5173.", "सर्वर तक नहीं पहुँच पाया। node serve.js चलाकर http://localhost:5173 खोलें।");
+  function toast(en, hi) { const t = $("#toast"); t.textContent = L(en, hi); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
+
+  /* login / register modal */
+  let mode = "login";
+  function setMode(m) {
+    mode = m;
+    $("#tabLogin").classList.toggle("on", m === "login"); $("#tabReg").classList.toggle("on", m === "register");
+    $("#nameRow").hidden = m !== "register"; $("#authName").required = m === "register";
+    const go = $("#authGo"); go.dataset.en = m === "login" ? "Login" : "Create account"; go.dataset.hi = m === "login" ? "लॉगिन" : "खाता बनाएँ"; go.textContent = L(go.dataset.en, go.dataset.hi);
+    $("#authPass").autocomplete = m === "login" ? "current-password" : "new-password"; $("#authErr").textContent = "";
+  }
+  function openAuth(m = "login") { setMode(m); $("#authModal").hidden = false; setTimeout(() => $("#authEmail").focus(), 30); }
+  function closeAuth() { $("#authModal").hidden = true; $("#authForm").reset(); $("#authErr").textContent = ""; }
+  $("#loginBtn").onclick = () => openAuth("login");
+  $("#tabLogin").onclick = () => setMode("login"); $("#tabReg").onclick = () => setMode("register");
+  $("#authClose").onclick = closeAuth;
+  $("#authModal").addEventListener("click", e => { if (e.target.id === "authModal") closeAuth(); });
+  addEventListener("keydown", e => { if (e.key === "Escape" && !$("#authModal").hidden) closeAuth(); });
+
+  $("#authForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const btn = $("#authGo"); btn.disabled = true;
+    const body = { email: $("#authEmail").value, password: $("#authPass").value };
+    if (mode === "register") body.name = $("#authName").value;
+    const r = await api(mode === "login" ? "/api/login" : "/api/register", "POST", body);
+    btn.disabled = false;
+    if (!r.ok) { $("#authErr").textContent = r.status === 0 ? NOSERVER() : errText(r.data.error); return; }
+    setUser(r.data.user); closeAuth();
+    toast("Welcome, " + r.data.user.name + "!", "स्वागत है, " + r.data.user.name + "!");
+    // carry a guest's local history over to the new account (once)
+    const local = localHist();
+    if (local.length && !(user.history || []).length) {
+      for (const h of local.slice().reverse()) { const x = await api("/api/history", "POST", { entry: { p: h.p, ids: h.ids } }); if (x.ok) setUser(x.data.user); }
+      localStorage.removeItem(KEY); renderHistory();
+    }
+  });
+
+  /* top-bar account menu */
+  function renderAuthUI() {
+    $("#loginBtn").hidden = !!user || !authOK;
+    $("#userMenu").hidden = !user;
+    if (user) { $("#avatarBtn").textContent = (user.name || "?").trim().charAt(0).toUpperCase(); $("#ddName").textContent = user.name; $("#ddEmail").textContent = user.email; }
+    const ok = user && user.profile && window.sahayak && window.sahayak.isComplete(user.profile);
+    $("#useProfile").hidden = !ok;
+  }
+  $("#avatarBtn").onclick = e => { e.stopPropagation(); const d = $("#dropdown"); d.hidden = !d.hidden; $("#avatarBtn").setAttribute("aria-expanded", String(!d.hidden)); };
+  addEventListener("click", () => { $("#dropdown").hidden = true; });
+  $("#ddProfile").onclick = () => { $("#dropdown").hidden = true; };
+  $("#ddLogout").onclick = async () => { await api("/api/logout", "POST", {}); setUser(null); toast("Logged out.", "लॉगआउट हो गया।"); };
+  $("#useProfile").onclick = () => { if (user && user.profile) window.sahayak.useProfile(user.profile); };
+
+  function setUser(u) { user = u; renderAuthUI(); renderProfile(); renderHistory(); }
+
+  /* profile section */
+  const opt = (v, label, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(label)}</option>`;
+  function renderProfile() {
+    const lg = lang(), body = $("#profileBody");
+    if (!authOK) { body.innerHTML = `<div class="panel"><p>${esc(NOSERVER())}</p></div>`; return; }
+    if (!user) {
+      body.innerHTML = `<div class="panel"><p>${L("Log in to save your details so you don't have to answer the questions every time, and to keep your search history across visits.", "अपनी जानकारी सेव करने के लिए लॉगिन करें, ताकि हर बार सवालों के जवाब न देने पड़ें और आपका इतिहास बना रहे।")}</p><button type="button" class="primary" id="pLogin">${L("Login / Create account", "लॉगिन / खाता बनाएँ")}</button></div>`;
+      $("#pLogin").onclick = () => openAuth("login"); return;
+    }
+    const p = user.profile || {};
+    body.innerHTML = `
+      <form class="panel pform" id="pForm" autocomplete="off">
+        <h3>👤 ${esc(user.name)} <small>${esc(user.email)}</small></h3>
+        <div class="fgrid">
+          <label>${L("Name", "नाम")}<input id="pName" type="text" maxlength="60" required value="${esc(user.name)}"></label>
+          <label>${L("Age", "आयु")}<input id="pAge" type="number" min="0" max="120" value="${p.age ?? ""}"></label>
+          <label>${L("Gender", "लिंग")}<select id="pGender">${opt("", "—", p.gender ?? "")}${opt("female", L("Female", "महिला"), p.gender)}${opt("male", L("Male", "पुरुष"), p.gender)}${opt("other", L("Other", "अन्य"), p.gender)}</select></label>
+          <label>${L("State / UT", "राज्य / केंद्रशासित प्रदेश")}<select id="pState">${opt("", "—", p.state ?? "")}${STATES.map(s => opt(s[0], s[lg === "hi" ? 2 : 1], p.state)).join("")}</select></label>
+          <label>${L("Occupation", "पेशा")}<select id="pOcc">${opt("", "—", p.occ ?? "")}${Object.entries(OCC).map(([k, o]) => opt(k, o[lg], p.occ)).join("")}</select></label>
+          <label>${L("Family income per year (₹)", "पारिवारिक वार्षिक आय (₹)")}<input id="pIncome" type="number" min="0" step="1000" value="${p.income ?? ""}"></label>
+          <label>${L("Category", "श्रेणी")}<select id="pCat">${opt("", "—", p.cat ?? "")}${Object.entries(CATS).map(([k, c]) => opt(k, c[lg], p.cat)).join("")}</select></label>
+          <label>${L("Disability (40%+, certified)", "दिव्यांगता (40%+, प्रमाणित)")}<select id="pDis">${opt("", "—", p.dis === undefined ? "" : p.dis ? "yes" : "no")}${opt("no", L("No", "नहीं"), p.dis === false ? "no" : "")}${opt("yes", L("Yes", "हाँ"), p.dis === true ? "yes" : "")}</select></label>
+        </div>
+        <p class="err" id="pErr" role="alert"></p>
+        <div class="row">
+          <button type="submit" class="primary">${L("Save profile", "प्रोफ़ाइल सेव करें")}</button>
+          <button type="button" class="ghost" id="pFind">${L("Find schemes with this profile", "इस प्रोफ़ाइल से योजनाएँ खोजें")}</button>
+          <button type="button" class="ghost" id="pClear">${L("Clear saved details", "सेव की गई जानकारी मिटाएँ")}</button>
+        </div>
+        <p class="fine">${L("Your answers are saved here automatically after each search. Income and category are sensitive: they stay on the server you run.", "हर खोज के बाद आपके जवाब यहाँ अपने आप सेव होते हैं। आय और श्रेणी संवेदनशील जानकारी हैं: ये केवल आपके चलाए सर्वर पर रहती हैं।")}</p>
+      </form>
+      <div class="panel danger">
+        <h3>${L("Delete account", "खाता हटाएँ")}</h3>
+        <p class="fine">${L("Permanently removes your account, saved profile and history. Enter your password to confirm.", "आपका खाता, प्रोफ़ाइल और इतिहास स्थायी रूप से हट जाएगा। पुष्टि के लिए पासवर्ड लिखें।")}</p>
+        <div class="row"><input id="pDelPw" type="password" autocomplete="current-password" placeholder="${L("Password", "पासवर्ड")}"><button type="button" class="ghost warn" id="pDelete">${L("Delete my account", "मेरा खाता हटाएँ")}</button></div>
+        <p class="err" id="pDelErr" role="alert"></p>
+      </div>`;
+
+    const read = () => {                                                        // form -> profile (only filled fields)
+      const o = {}, v = id => $(id).value;
+      if (v("#pAge") !== "") o.age = Number(v("#pAge")); if (v("#pGender")) o.gender = v("#pGender"); if (v("#pState")) o.state = v("#pState");
+      if (v("#pOcc")) o.occ = v("#pOcc"); if (v("#pIncome") !== "") o.income = Number(v("#pIncome")); if (v("#pCat")) o.cat = v("#pCat");
+      if (v("#pDis")) o.dis = v("#pDis") === "yes"; return o;
+    };
+    $("#pForm").addEventListener("submit", async e => {
+      e.preventDefault(); $("#pErr").textContent = "";
+      const r = await api("/api/profile", "PUT", { name: $("#pName").value, profile: read() });
+      if (!r.ok) { $("#pErr").textContent = r.status === 0 ? NOSERVER() : errText(r.data.error); return; }
+      setUser(r.data.user); toast("Profile saved.", "प्रोफ़ाइल सेव हो गई।");
+    });
+    $("#pFind").onclick = () => {
+      const o = read();
+      if (!window.sahayak.isComplete(o)) { $("#pErr").textContent = L("Please fill in every field first (age, gender, state, occupation, income, category, disability).", "कृपया पहले सभी फ़ील्ड भरें (आयु, लिंग, राज्य, पेशा, आय, श्रेणी, दिव्यांगता)।"); return; }
+      $("#pErr").textContent = ""; location.hash = "#home"; setTimeout(() => window.sahayak.useProfile(o), 250);
+    };
+    $("#pClear").onclick = async () => { const r = await api("/api/profile", "PUT", { profile: null }); if (r.ok) { setUser(r.data.user); toast("Saved details cleared.", "सेव की गई जानकारी मिटा दी गई।"); } };
+    $("#pDelete").onclick = async () => {
+      if (!confirm(L("Delete your account permanently?", "क्या आप अपना खाता स्थायी रूप से हटाना चाहते हैं?"))) return;
+      const r = await api("/api/account", "DELETE", { password: $("#pDelPw").value });
+      if (!r.ok) { $("#pDelErr").textContent = r.status === 0 ? NOSERVER() : errText(r.data.error); return; }
+      setUser(null); toast("Account deleted.", "खाता हटा दिया गया।");
+    };
+  }
+
+  /* ---------- history (account if logged in, otherwise this browser) ---------- */
   const KEY = "sahayak_hist";
-  const hist = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
-  addEventListener("sahayak:results", e => {
-    const h = hist(); h.unshift({ t: Date.now(), p: e.detail.profile, ids: e.detail.ids }); localStorage.setItem(KEY, JSON.stringify(h.slice(0, 20))); renderHistory();
+  const localHist = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } };
+  const hist = () => (user ? user.history || [] : localHist());
+  addEventListener("sahayak:results", async e => {
+    const entry = { p: e.detail.profile, ids: e.detail.ids };
+    if (user) {                                          // auto-save the answers + the result to the account
+      await api("/api/profile", "PUT", { profile: entry.p });
+      const r = await api("/api/history", "POST", { entry });
+      if (r.ok) { setUser(r.data.user); toast("Saved to your profile and history.", "आपकी प्रोफ़ाइल और इतिहास में सेव हुआ।"); }
+    } else {
+      const h = localHist(); h.unshift({ t: Date.now(), p: entry.p, ids: entry.ids }); localStorage.setItem(KEY, JSON.stringify(h.slice(0, 20))); renderHistory();
+    }
   });
   function renderHistory() {
     const h = hist(), lg = lang();
@@ -163,7 +308,12 @@
     }).join("") : `<p class="empty">${L("No searches yet. Chat with the assistant to see results here.", "अभी कोई खोज नहीं। सहायक से बात करें, परिणाम यहाँ दिखेंगे।")}</p>`;
     $("#histClear").style.display = h.length ? "" : "none";
   }
-  $("#histClear").onclick = () => { localStorage.removeItem(KEY); renderHistory(); };
+  $("#histClear").onclick = async () => {
+    if (user) { const r = await api("/api/history", "DELETE"); if (r.ok) setUser(r.data.user); } else { localStorage.removeItem(KEY); renderHistory(); }
+  };
+
+  // who am I? (also tells us whether the app server is there at all)
+  api("/api/me").then(r => { if (r.status === 0) { authOK = false; renderAuthUI(); renderProfile(); } else setUser(r.data.user || null); });
 
   applyLabels(); onScroll();
 })();

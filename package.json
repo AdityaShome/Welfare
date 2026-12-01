@@ -1,0 +1,13 @@
+{
+  "name": "sarkari-sahayak",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Welfare scheme finder chatbot with a cited Q&A assistant",
+  "scripts": {
+    "start": "node serve.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0"
+  }
+}

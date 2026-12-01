@@ -14,20 +14,65 @@
   const tx = o => o[lang];
   const money = n => "₹" + Number(n).toLocaleString("en-IN");
 
-  /* ---------- parsing helpers ---------- */
+  /* ---------- parsing helpers (typed AND spoken answers) ---------- */
   const deva = s => s.replace(/[०-९]/g, d => "०१२३४५६७८९".indexOf(d));
-  const norm = s => deva(String(s).toLowerCase().trim());
+  // Speech recognisers return "Mail." for male, "o b c" for OBC, "twenty five" for 25... normalise first.
+  const norm = s => {
+    let t = deva(String(s).toLowerCase())
+      .replace(/['’‘]/g, "").replace(/(?<!\d)[.,]|[.,](?!\d)/g, " ").replace(/[!?;:"“”।()]/g, " ")
+      .replace(/\s+/g, " ").trim();
+    return t.replace(/\b[a-z](?: [a-z]){1,3}\b/g, m => m.replace(/ /g, ""));        // "o b c" -> "obc"
+  };
   const hasWord = (t, w) => new RegExp("(^|[^a-z])" + w + "($|[^a-z])").test(t);
 
-  function parseAge(t) { const m = norm(t).match(/\d{1,3}/); if (!m) return null; const n = +m[0]; return n >= 0 && n <= 120 ? n : null; }
-
-  function parseGender(t) {
-    t = norm(t);
-    if (/female|woman|girl|महिला|औरत|लड़की|स्त्री|\bf\b/.test(t)) return "female";
-    if (/\bmale|\bman\b|boy|पुरुष|आदमी|लड़का|\bm\b/.test(t)) return "male";
-    if (/other|trans|अन्य|ट्रांस/.test(t)) return "other";
+  const lev = (a, b) => {
+    const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return d[a.length][b.length];
+  };
+  // table = { value: [aliases...] } in priority order. Exact word, then spaced-out word, then one-letter-off.
+  function fuzzy(text, table) {
+    const t = norm(text), words = t.split(" ").filter(Boolean), compact = words.join("");
+    for (const [v, al] of Object.entries(table)) for (const a of al) if (words.includes(a) || compact === a || (a.includes(" ") && t.includes(a))) return v;
+    for (const [v, al] of Object.entries(table)) for (const a of al) if (a.length >= 5 && compact.includes(a)) return v;
+    for (const [v, al] of Object.entries(table)) for (const a of al)
+      if (a.length >= 4) for (const w of words) if (w.length >= 4 && lev(w, a) <= 1) return v;
     return null;
   }
+
+  const HI_NUMS = ("एक दो तीन चार पाँच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस " +
+    "इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास " +
+    "इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर " +
+    "पचहत्तर छिहत्तर सतहत्तर अठहत्तर उन्यासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे").split(" ");
+  const NUMW = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+    sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, "पाँच": 5, "पांच": 5, "छः": 6, "छे": 6 };
+  HI_NUMS.forEach((w, i) => { if (!(w in NUMW)) NUMW[w] = i + 1; });
+  // "twenty five" -> "25", "two lakh" -> "2 lakh", "one point five lakh" -> "1.5 lakh", "डेढ़ लाख" -> "1.5 लाख"
+  function numberWords(t) {
+    t = t.replace(/डेढ़|डेढ/g, "1.5").replace(/ढाई/g, "2.5").replace(/\bhalf\b/g, "0.5");
+    const w = t.split(" "), out = []; let i = 0;
+    while (i < w.length) {
+      let n = NUMW[w[i]];
+      if (n === undefined) { out.push(w[i]); i++; continue; }
+      i++;
+      if (n >= 20 && n % 10 === 0 && NUMW[w[i]] !== undefined && NUMW[w[i]] < 10) { n += NUMW[w[i]]; i++; }
+      if (w[i] === "hundred" || w[i] === "सौ") { n *= 100; i++; if (w[i] === "and") i++; if (NUMW[w[i]] !== undefined) { let m = NUMW[w[i]]; i++; if (m >= 20 && m % 10 === 0 && NUMW[w[i]] !== undefined && NUMW[w[i]] < 10) { m += NUMW[w[i]]; i++; } n += m; } }
+      if (w[i] === "thousand") { n *= 1000; i++; }
+      out.push(String(n));
+    }
+    return out.join(" ").replace(/(\d+) point (\d+)/g, "$1.$2");
+  }
+
+  function parseAge(t) { const m = numberWords(norm(t)).match(/\d{1,3}/); if (!m) return null; const n = +m[0]; return n >= 0 && n <= 120 ? n : null; }
+
+  const G_ALIAS = {
+    female: ["female", "females", "woman", "women", "girl", "lady", "femail", "feemale", "fimale", "famale", "feamle", "फीमेल", "फिमेल", "फेमेल", "महिला", "औरत", "लड़की", "स्त्री", "लेडी", "गर्ल"],
+    male: ["male", "males", "man", "boy", "gent", "mail", "mel", "meal", "mayle", "मेल", "मैल", "पुरुष", "आदमी", "लड़का", "मर्द", "बॉय"],
+    other: ["other", "others", "orther", "transgender", "trans", "अन्य", "अदर", "ट्रांसजेंडर", "तीसरा"]
+  };
+  function parseGender(t) { return fuzzy(t, G_ALIAS); }
 
   function parseState(t) {
     t = norm(t);
@@ -42,19 +87,30 @@
     if (/bengal/.test(t)) return "WB";
     if (/jammu|kashmir/.test(t)) return "JK";
     if (/andaman/.test(t)) return "AN";
+    const names = {}; for (const [code, en] of STATES) names[code] = [en.toLowerCase().replace(/ /g, "")];   // "madhya pradesh" spoken oddly
+    const f = fuzzy(t, names); if (f) return f;
     return null;
   }
 
+  const OCC_EXTRA = {
+    unemployed: ["अनएम्प्लॉयड", "बेरोज़गार", "बेरोजगार", "jobless", "seeker", "unemployed"],
+    farmer: ["फार्मर", "फारमर", "फॉर्मर", "kheti", "farming"], student: ["स्टूडेंट", "स्टूडैंट", "studant"],
+    worker: ["वर्कर", "मजदूर", "मज़दूर", "labourer", "labor"], business: ["बिजनेस", "बिज़नेस", "बिजिनेस", "businessman", "दुकानदार", "dukaan"],
+    salaried: ["सैलरी", "सैलरीड", "नौकरी", "नौकरीपेशा"], artisan: ["आर्टिसन", "कारीगर"], vendor: ["वेंडर", "विक्रेता", "रेहड़ी"],
+    fisher: ["फिशर", "फिशरमैन", "मछुआरा", "fisherman"], homemaker: ["होममेकर", "हाउसवाइफ", "गृहिणी"], retired: ["रिटायर्ड", "रिटायर", "सेवानिवृत्त", "pensioner"]
+  };
   function parseOcc(t) {
     t = norm(t);
-    for (const [k, o] of Object.entries(OCC)) if (o.kw.some(w => t.includes(w))) return k;
-    return null;
+    const order = ["unemployed", ...Object.keys(OCC).filter(k => k !== "unemployed")];      // "job seeker" must not read as salaried
+    for (const k of order) if ([...OCC[k].kw, ...(OCC_EXTRA[k] || [])].some(w => t.includes(w))) return k;
+    const table = {}; for (const k of Object.keys(OCC)) table[k] = [OCC[k].en.toLowerCase().split(/[ /]+/)[0], ...(OCC_EXTRA[k] || []).filter(w => /^[a-z]+$/.test(w))];
+    return fuzzy(t, table);
   }
 
   function parseIncome(t) {
-    t = norm(t).replace(/,/g, "");
-    if (/^(none|nil|no income|zero|0|कोई नहीं|शून्य)$/.test(t)) return 0;
-    const m = t.match(/(\d+(\.\d+)?)\s*(lakh|lac|lakhs|लाख|l\b|k\b|thousand|हज़ार|हजार|crore|करोड़)?/);
+    t = numberWords(norm(t)).replace(/,/g, "");
+    if (/^(none|nil|nothing|no income|zero|0|कोई नहीं|शून्य)$/.test(t)) return 0;
+    const m = t.match(/(\d+(\.\d+)?)\s*(lakh|lac|lakhs|lacs|लाख|l\b|k\b|thousand|हज़ार|हजार|crore|करोड़)?/);
     if (!m) return null;
     let n = parseFloat(m[1]); const u = m[3] || "";
     if (/lakh|lac|लाख|^l$/.test(u)) n *= 100000;
@@ -64,19 +120,21 @@
     return Math.round(n);
   }
 
-  function parseCat(t) {
-    t = norm(t);
-    for (const k of ["sc", "st", "obc", "general"]) {
-      if (k === "sc" || k === "st") { if (hasWord(t, k) || CATS[k].kw.slice(2).some(w => t.includes(w))) return k; }
-      else if (CATS[k].kw.some(w => t.includes(w))) return k;
-    }
-    return null;
-  }
+  const C_ALIAS = {
+    sc: ["sc", "एससी", "एस सी", "scheduled caste", "अनुसूचित जाति", "dalit", "दलित"],
+    st: ["st", "एसटी", "एस टी", "tribal", "scheduled tribe", "अनुसूचित जनजाति", "adivasi", "आदिवासी"],
+    obc: ["obc", "ओबीसी", "backward", "पिछड़ा", "पिछड़ी"],
+    general: ["general", "gen", "जनरल", "सामान्य", "ews", "unreserved", "open"]
+  };
+  function parseCat(t) { return fuzzy(t, C_ALIAS); }
 
+  const YES = ["yes", "yeah", "yep", "yup", "ya", "yess", "haan", "han", "haa", "ha", "हाँ", "हां", "हा", "जी", "है", "correct", "sure", "i do", "have"];
+  const NO = ["no", "nope", "nah", "nahi", "nahin", "नहीं", "नही", "नहि", "ना", "न", "dont", "donot", "not", "none", "nothing"];
   function parseYesNo(t) {
-    t = norm(t);
-    if (/^(y|yes|yeah|ha|haan|हाँ|हां|जी|है)/.test(t) || /\byes\b/.test(t)) return true;
-    if (/^(n|no|nope|nahi|नहीं|नही|नहि)/.test(t) || /\bno\b/.test(t)) return false;
+    const words = norm(t).split(" ").filter(Boolean);
+    if (words.some(w => NO.includes(w))) return false;
+    if (words.some(w => YES.includes(w))) return true;
+    if (/^y/.test(words[0] || "") && words[0].length <= 4) return true;
     return null;
   }
 
@@ -179,7 +237,7 @@
   function startListen() {
     rec = new SR();
     rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 3;
     rec.onstart = () => { listening = true; };
     rec.onend = () => { listening = false; if (voiceMode && !speaking) maybeListen(); };
     rec.onerror = e => {
@@ -199,7 +257,10 @@
     };
     rec.onresult = e => {
       const r = e.results[e.resultIndex]; if (!r || !r.isFinal) return;
-      const t = r[0].transcript.trim(), now = Date.now();
+      // the recogniser offers several guesses ("male" / "mail" / "mel"): take the first one the current question can understand
+      const alts = [...r].map(a => a.transcript.trim()).filter(Boolean);
+      const cur = !done && STEPS[stepIdx];
+      const t = (cur && alts.find(a => cur.parse(a) !== null)) || alts[0] || "", now = Date.now();
       if (!t || (t === lastT && now - lastAt < 4000)) return;      // ignore duplicate deliveries
       lastT = t; lastAt = now; silent = 0;
       handle(t, t);
@@ -285,7 +346,7 @@
     const v = VERIFIED[s.id];
     return v
       ? `<div class="src ver">✔ ${L("Rules checked on myScheme", "नियम myScheme पर जाँचे गए")} (${v.date}) · <a href="${v.src}" target="_blank" rel="noopener">${L("source", "स्रोत")} ↗</a></div>`
-      : `<div class="src unv">⚠ ${L("Not yet checked against an official page — please verify before applying.", "अभी आधिकारिक पृष्ठ से जाँचा नहीं गया — आवेदन से पहले पुष्टि करें।")}</div>`;
+      : "";
   }
 
   function eligibleCard(s, r) {
@@ -346,18 +407,74 @@
   /* ---------- flow ---------- */
   function ask() {
     const s = STEPS[stepIdx];
-    bot(s.q());
+    // for pick-one questions, read the options aloud too so a voice user knows what to say
+    const spoken = s.chips && ["gender", "cat", "dis"].includes(s.key) ? s.q() + " " + s.chips().map(c => c.l).join(", ") : undefined;
+    bot(s.q(), spoken);
     setChips(s.chips ? s.chips() : []);
     input.placeholder = s.hint ? L("Type your state…", "अपना राज्य लिखें…") : L("Type your answer…", "अपना उत्तर लिखें…");
     input.setAttribute("list", s.hint ? "statelist" : "");
+  }
+
+  /* ---------- Q&A assistant (needs the local server + a Claude key; otherwise the app works without it) ---------- */
+  let aiOn = false, aiBusy = false;
+  const QWORDS = /\?|^(what|how|why|can|could|which|where|when|who|does|do|is|are|will|should|tell me|explain)\b|^(क्या|कैसे|क्यों|कौन|कहाँ|कहां|कब|कितन|बताओ|बताइए|समझाओ)/i;
+  const looksLikeQuestion = t => t.trim().split(/\s+/).length >= 3 && QWORDS.test(t.trim());
+
+  function aiContext() {                                   // the rules engine's verdicts: the model must not contradict these
+    const st = STATES.find(x => x[0] === profile.state);
+    const ctx = { profile: { age: profile.age, gender: profile.gender, state: st && st[1], occupation: profile.occ && OCC[profile.occ].en, annual_income_inr: profile.income, category: profile.cat && CATS[profile.cat].en, disability: profile.dis } };
+    if (done) {
+      const { el, no } = runAll(profile);
+      ctx.eligible = el.map(x => x.s.name.en);
+      ctx.not_eligible = no.slice(0, 20).map(x => ({ scheme: x.s.name.en, reasons: x.r.fail.map(f => f.en) }));
+    }
+    return ctx;
+  }
+
+  function renderAnswer(j) {
+    const srcByN = {}; (j.sources || []).forEach(s => { srcByN[s.n] = s; });
+    const safeUrl = u => (/^https:\/\//.test(u) ? u : "#");
+    let h = esc(j.answer)
+      .replace(/(https:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?])/g, (u) => `<a href="${safeUrl(u)}" target="_blank" rel="noopener">${u} ↗</a>`)
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+      .replace(/\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/g, (m, list) => [...list.matchAll(/S(\d+)/g)].map(x => x[1]).filter(n => srcByN[n])
+        .map(n => `<sup><a href="${safeUrl(srcByN[n].url)}" target="_blank" rel="noopener">[${n}]</a></sup>`).join(""))
+      .split("\n").map(l => (/^\s*[-*•]\s+/.test(l) ? "<li>" + l.replace(/^\s*[-*•]\s+/, "") + "</li>" : l)).join("\n")
+      .replace(/(<li>.*<\/li>\n?)+/gs, m => "<ul>" + m.replace(/\n/g, "") + "</ul>").replace(/\n/g, "<br>");
+    const srcs = (j.sources || []).map(s => `<a href="${safeUrl(s.url)}" target="_blank" rel="noopener">[${s.n}] ${esc(s.title)} – ${esc(s.section)} ↗</a>`).join("<br>");
+    const plain = j.answer.replace(/\[S\d+(?:\s*[,;]\s*S\d+)*\]/g, "").replace(/\*\*/g, "").replace(/^\s*[-*•]\s+/gm, "");
+    bubble(`<span class="ai-tag">✨ AI</span> ${h}${srcs ? `<div class="srcs">${srcs}</div>` : ""}<div class="aiwarn">${L("AI-generated from scheme pages. Confirm on the official site before applying.", "AI द्वारा योजना पृष्ठों से बनाया गया। आवेदन से पहले आधिकारिक साइट पर पुष्टि करें।")}</div>`, "bot", plain);
+  }
+
+  async function askAI(q) {
+    if (aiBusy) { say("Still thinking about your last question…", "पिछले प्रश्न पर अभी काम चल रहा है…"); return; }
+    aiBusy = true;
+    const wait = bubble("…", "bot", "");
+    try {
+      const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, lang, context: aiContext() }) });
+      const j = await r.json().catch(() => ({}));
+      wait.remove();
+      if (r.ok && j.answer) renderAnswer(j);
+      else if (r.status === 503) { aiOn = false; say("The Q&A assistant isn't set up (it needs a Claude API key on the server).", "प्रश्नोत्तर सहायक चालू नहीं है (सर्वर पर Claude API key चाहिए)।"); }
+      else if (r.status === 429) say("Too many questions at once. Please wait a minute and try again.", "एक साथ बहुत प्रश्न हो गए। कृपया एक मिनट बाद फिर कोशिश करें।");
+      else say("Sorry, I couldn't answer that right now. Please try again.", "क्षमा करें, अभी उत्तर नहीं दे पाया। कृपया फिर कोशिश करें।");
+    } catch (e) {
+      wait.remove(); say("Couldn't reach the assistant. Is the server running?", "सहायक तक नहीं पहुँच पाया। क्या सर्वर चालू है?");
+    } finally { aiBusy = false; }
+  }
+  const aiHint = () => say("💬 You can also ask me questions anytime, e.g. “What documents are needed for PM Kisan?”", "💬 आप कभी भी प्रश्न पूछ सकते हैं, जैसे “पीएम किसान के लिए कौन से दस्तावेज़ चाहिए?”");
+  if (location.protocol.startsWith("http")) {
+    fetch("/api/health").then(r => r.json()).then(j => { aiOn = !!j.ai; if (aiOn) aiHint(); }).catch(() => {});
   }
 
   function handle(raw, label) {
     raw = String(raw).trim(); if (!raw) return;
     if (raw === "__restart") return start(true);
     me(label || raw); input.value = "";
+    if (!done && aiOn && looksLikeQuestion(raw)) { askAI(raw).then(() => { if (!done) ask(); }); return; }
     if (done) {
       if (/start over|restart|reset|फिर से|दोबारा/i.test(raw)) return start(true);
+      if (aiOn && (looksLikeQuestion(raw) || raw.split(/\s+/).length > 3)) { askAI(raw); return; }
       if (!explainScheme(raw)) bot(L("Type a scheme name (e.g. PM Kisan) to see why you do or don't qualify, or press Start over.", "योजना का नाम लिखें (जैसे पीएम किसान), या फिर से शुरू करें।"));
       return;
     }
@@ -379,6 +496,7 @@
     bot(L("Namaste! 🙏 I'll help you find government welfare schemes you may be eligible for. I'll ask a few quick questions. You can type, tap an option, or use the 🎤 mic.",
           "नमस्ते! 🙏 मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद करूँगा जिनके लिए आप पात्र हो सकते हैं। कुछ छोटे प्रश्न पूछूँगा। आप लिख सकते हैं, विकल्प चुन सकते हैं या 🎤 माइक उपयोग कर सकते हैं।"));
     ask();
+    if (aiOn) aiHint();
   }
 
   /* ---------- wiring ---------- */
@@ -397,5 +515,19 @@
   STATES.forEach(([, en, hi]) => { dl.insertAdjacentHTML("beforeend", `<option value="${en}"><option value="${hi}">`); });
   if ("speechSynthesis" in window) speechSynthesis.getVoices();
   $("#count").textContent = SCHEMES.length;
+  /* ---------- hooks for the dashboard (saved profile) ---------- */
+  window.sahayak = {
+    getProfile: () => ({ ...profile }),
+    isComplete: p => STEPS.every(s => p && p[s.key] !== undefined && p[s.key] !== null && p[s.key] !== ""),
+    useProfile(p) {                                    // skip the questions and show results for a saved profile
+      profile = {}; STEPS.forEach(s => { profile[s.key] = p[s.key]; });
+      stepIdx = STEPS.length; done = false; setChips([]);
+      window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: { ...profile } } }));
+      me(L("Use my saved profile", "मेरी सेव की गई प्रोफ़ाइल उपयोग करें"));
+      showResults();
+    },
+    _parse: { age: parseAge, gender: parseGender, state: parseState, occ: parseOcc, income: parseIncome, cat: parseCat, yesno: parseYesNo }   // for tests
+  };
+
   applyLangUI(); start();
 })();
