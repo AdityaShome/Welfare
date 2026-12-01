@@ -49,9 +49,15 @@ const HELP_TEXT = {
   aids: p => ["Free walking aids, hearing aids, spectacles and similar devices improve everyday independence.", "मुफ़्त चलने के सहायक, श्रवण यंत्र, चश्मे जैसे उपकरण रोज़मर्रा की आत्मनिर्भरता बढ़ाते हैं।"]
 };
 
-/* helpFor(scheme, profile, "en"|"hi") -> string */
+/* helpFor(scheme, profile, lang) -> string.  en/hi are built in; other languages come from their pack (I18N.help). */
 function helpFor(s, p, lg) {
   const k = HELP_KIND[s.id], f = k && HELP_TEXT[k];
+  if (lg !== "en" && lg !== "hi" && typeof I18N !== "undefined") {
+    const ageVariant = k === "pension_young" && p && p.age != null && p.age <= 40;          // that sentence mentions the person's age
+    const studentVariant = k === "scholar" && p && p.occ === "student";                     // scholarship wording for students
+    const t = k && I18N.help(lg, ageVariant ? "pension_young_age" : studentVariant ? "scholar_student" : k, p && p.age);
+    if (t) return t;
+  }
   if (!f) return lg === "hi" ? "यह योजना ऊपर बताया लाभ देती है।" : "This scheme provides the benefit described above.";
   return f(p || {})[lg === "hi" ? 1 : 0];
 }

@@ -4,7 +4,9 @@ require("./env");   // load .env (git-ignored) before reading credentials
 const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 5173, ROOT = __dirname;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
-const PUBLIC = new Set(["index.html", "style.css", "app.js", "ui.js", "schemes.js", "verified.js", "closed.js", "help.js"]);   // only these are served
+const PUBLIC = new Set(["index.html", "style.css", "app.js", "ui.js", "schemes.js", "verified.js", "closed.js", "help.js", "i18n.js"]);   // only these (plus lang/xx.js packs) are served
+const I18N = require("./i18n"); require("./lang");                 // language registry: which languages exist
+const isPack = n => /^lang\/[a-z]{2,3}\.js$/.test(n) && n !== "lang/index.js" && fs.existsSync(path.join(ROOT, n));
 
 const hasKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.OPENROUTER_API_KEY || process.env.SAHAYAK_AI === "1");
 
@@ -31,7 +33,7 @@ async function handleAsk(req, res) {
   try { body = JSON.parse(await readBody(req)); } catch (e) { return json(res, e.message === "too_large" ? 413 : 400, { error: e.message === "too_large" ? "too_large" : "bad_request" }); }
   const question = typeof body.question === "string" ? body.question.trim().slice(0, 500) : "";
   if (!question) return json(res, 400, { error: "empty_question" });
-  const lang = body.lang === "hi" ? "hi" : "en";
+  const lang = I18N.has(body.lang) ? body.lang : "en";
   let context = body.context && typeof body.context === "object" ? body.context : {};
   if (JSON.stringify(context).length > 12000) context = {};
   try {
@@ -115,7 +117,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method !== "GET") { res.writeHead(405); return res.end(); }
   let name; try { name = decodeURIComponent(url).replace(/^\/+/, "") || "index.html"; } catch (e) { res.writeHead(400); return res.end(); }
-  if (!PUBLIC.has(name)) { res.writeHead(404); return res.end("Not found"); }
+  if (!PUBLIC.has(name) && !isPack(name)) { res.writeHead(404); return res.end("Not found"); }
   fs.readFile(path.join(ROOT, name), (err, buf) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
     res.writeHead(200, { "Content-Type": TYPES[path.extname(name)] || "application/octet-stream", "Cache-Control": "no-cache" });

@@ -2,16 +2,16 @@
  * No canvas/WebGL; the only per-scroll work is writing a couple of transform strings via rAF. */
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-  const lang = () => document.documentElement.lang === "hi" ? "hi" : "en";
-  const L = (en, hi) => (lang() === "hi" ? hi : en);
+  const lang = () => (I18N.has(document.documentElement.lang) ? document.documentElement.lang : "en");
+  const L = (en, hi) => I18N.t(lang(), en, hi);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   /* ---------- static labels (data-en / data-hi) ---------- */
   function applyLabels() {
-    const hi = lang() === "hi";
-    $$("[data-en]").forEach(e => { e.textContent = hi ? e.dataset.hi : e.dataset.en; });
-    $$("[data-ph-en]").forEach(e => { e.placeholder = hi ? e.dataset.phHi : e.dataset.phEn; });
-    $("#langEn").classList.toggle("on", !hi); $("#langHi").classList.toggle("on", hi);
+    const lg = lang();
+    $$("[data-en]").forEach(e => { e.textContent = lg === "hi" ? e.dataset.hi : lg === "en" ? e.dataset.en : I18N.t(lg, e.dataset.en, e.dataset.en); });
+    $$("[data-ph-en]").forEach(e => { e.placeholder = lg === "hi" ? e.dataset.phHi : lg === "en" ? e.dataset.phEn : I18N.t(lg, e.dataset.phEn, e.dataset.phEn); });
+    $("#langEn").classList.toggle("on", lg === "en"); $("#langHi").classList.toggle("on", lg === "hi"); renderLangSel();
     renderFilters(); renderSchemes(); renderPopular(); renderHistory(); if (typeof renderProfile === "function") { renderAuthUI(); renderProfile(); }
   }
 
@@ -69,6 +69,59 @@
   /* spokes for the chakra icon */
   (() => { let s = ""; for (let i = 0; i < 24; i++) { const a = i * 15 * Math.PI / 180; s += `<line x1="${32 + 6 * Math.cos(a)}" y1="${32 + 6 * Math.sin(a)}" x2="${32 + 26 * Math.cos(a)}" y2="${32 + 26 * Math.sin(a)}"/>`; } $("#spokes").innerHTML = s; })();
 
+  /* ---------- slim sticky banner (shows once the big hero has scrolled out of view) ---------- */
+  const mini = $("#mini");
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(([e]) => { mini.classList.toggle("show", !e.isIntersecting); }, { rootMargin: "-124px 0px 0px 0px" }).observe($("#hero"));   // takes over once only a sliver of the big banner is left under the header; no per-scroll measuring
+  } else addEventListener("scroll", () => mini.classList.toggle("show", scrollY > 215), { passive: true });
+  $("#mChat").onclick = () => { const c = $(".chat"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => $("#input") && $("#input").focus({ preventScroll: true }), 500); };
+  $("#mTop").onclick = () => scrollTo({ top: 0, behavior: "smooth" });
+  $("#mMic").onclick = () => $("#mic").click();
+  new MutationObserver(() => $("#mMic").classList.toggle("on", $("#mic").classList.contains("on"))).observe($("#mic"), { attributes: true, attributeFilter: ["class"] });
+  addEventListener("sahayak:step", e => {
+    const n = ["age", "gender", "state", "occ", "income", "cat", "dis"].filter(k => e.detail.profile[k] !== undefined).length;
+    const m = $("#mprog"); m.textContent = n + "/7"; m.classList.toggle("full", n === 7);
+  });
+
+  /* ---------- floating 3D rail: small objects fixed to the right edge that tumble as you scroll ----------
+   * ~35 tiny elements, no continuous animation (they move only when you scroll), no filters, no will-change. */
+  const rail = $("#rail");
+  const RAIL_OBJS = [
+    { top: 5,  s: 50, kind: "coin",   sym: "₹", kx: 0,    ky: .55,  ph: 0,   dir: 1 },
+    { top: 23, s: 46, kind: "cube",   syms: ["🎓", "🏠", "❤", "₹", "✔", "📄"], kx: .30, ky: .42, ph: 1.2, dir: -1 },
+    { top: 42, s: 54, kind: "globe",  kx: .20, ky: .60, ph: 2.1, dir: 1 },
+    { top: 60, s: 38, kind: "cube",   syms: ["🌾", "💼", "👵", "♿", "👩", "🍚"], kx: -.35, ky: .38, ph: 3.3, dir: -1 },
+    { top: 77, s: 40, kind: "heart",  kx: 0,    ky: .70,  ph: 4.0, dir: 1 },
+    { top: 92, s: 44, kind: "silver", sym: "★", kx: 0,    ky: -.50, ph: 5.2, dir: -1 }
+  ];
+  const faceI = (tf, cls, inner) => '<i class="' + cls + '" style="transform:' + tf + '">' + (inner || "") + "</i>";
+  function railCube(s, syms) {                                   // six glass faces, one welfare symbol each
+    const h = s / 2, t = ["translateZ(" + h + "px)", "rotateY(180deg) translateZ(" + h + "px)", "rotateY(90deg) translateZ(" + h + "px)", "rotateY(-90deg) translateZ(" + h + "px)", "rotateX(90deg) translateZ(" + h + "px)", "rotateX(-90deg) translateZ(" + h + "px)"];
+    return t.map((tf, i) => faceI(tf, "cf", syms[i])).join("");
+  }
+  function railCoin(sym) {                                       // front, back and three edge discs give it thickness
+    return [3, 1.5, 0, -1.5, -3].map((z, i) => {
+      const face = i === 0 || i === 4, tf = "translateZ(" + z + "px)" + (i === 4 ? " rotateY(180deg)" : "");
+      return faceI(tf, "disc" + (face ? " face" : ""), face ? "<b>" + sym + "</b>" : "");
+    }).join("");
+  }
+  const railGlobe = () => [0, 60, 120].map(a => faceI("rotateY(" + a + "deg)", "ring")).join("") + faceI("rotateX(90deg)", "ring eq");
+  const railHeart = () => [2, 0, -2].map(z => faceI("translateZ(" + z + "px)", "hrt", "❤")).join("");
+  rail.innerHTML = RAIL_OBJS.map(o =>
+    '<div class="fl" style="top:' + o.top + "%;--s:" + o.s + 'px"><div class="fl-in fl-' + o.kind + '">' +
+    (o.kind === "cube" ? railCube(o.s, o.syms) : o.kind === "coin" || o.kind === "silver" ? railCoin(o.sym) : o.kind === "globe" ? railGlobe() : railHeart()) + "</div></div>").join("");
+  const railEls = [...rail.querySelectorAll(".fl-in")], reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  let railOn = false;
+  function railPose(y) {                                         // pure function of scroll position
+    for (let i = 0; i < railEls.length; i++) {
+      const o = RAIL_OBJS[i], a = y * o.dir;
+      railEls[i].style.transform = "translateY(" + (Math.sin(y / 380 + o.ph) * 14).toFixed(1) + "px) rotateX(" + (20 + a * o.kx).toFixed(1) + "deg) rotateY(" + (30 + a * o.ky).toFixed(1) + "deg) rotateZ(" + (Math.sin(y / 900 + o.ph) * 12).toFixed(1) + "deg)";
+    }
+  }
+  function railCheck() { railOn = getComputedStyle(rail).display !== "none" && !reduceMotion.matches; if (!railOn) railPose(0); }   // hidden on small screens; still when "reduce motion"
+  addEventListener("resize", railCheck); railCheck();
+  const updateRail = y => { if (railOn) railPose(y); };
+
   /* ---------- scroll-driven changes (rAF-throttled) ---------- */
   const hero = $("#hero"), bg = $("#bg"), f1 = $(".f1"), f2 = $(".f2");
   let ticking = false, navLock = null;
@@ -79,6 +132,7 @@
     const ang = -38 + p * 260;                                   // scene turns as you scroll
     heroStage.style.transform = `rotateX(${58 - p * 14}deg) rotateZ(${ang}deg) scale(${(0.58 - p * 0.08).toFixed(3)})`;
     sideStage.style.transform = `rotateX(60deg) rotateZ(${20 + p * 540}deg) scale(.36)`;
+    updateRail(y);
     hero.style.setProperty("--hh", Math.round(226 + p * 70));    // banner hue shifts
     bg.style.setProperty("--h", Math.round(228 + p * 40));       // page tint shifts
     f1.style.transform = `translateY(${(-y * 0.18).toFixed(1)}px)`;
@@ -105,8 +159,14 @@
   addEventListener("sahayak:step", e => $$("#prog span").forEach(s => s.classList.toggle("done", e.detail.profile[s.dataset.k] !== undefined)));
 
   /* ---------- language buttons ---------- */
-  const flip = want => { if (lang() !== want) $("#lang").click(); };
-  $("#langEn").onclick = () => flip("en"); $("#langHi").onclick = () => flip("hi");
+  $("#langEn").onclick = () => window.sahayak.setLang("en"); $("#langHi").onclick = () => window.sahayak.setLang("hi");
+  function renderLangSel() {                                   // extra languages (packs) live in a drop-down
+    const sel = $("#langSel"), extra = I18N.codes().filter(c => c !== "en" && c !== "hi");
+    sel.hidden = !extra.length;
+    sel.innerHTML = '<option value="">🌐 ' + L("More…", "और भाषाएँ…") + "</option>" + extra.map(c => '<option value="' + c + '">' + esc(I18N.meta(c).label) + "</option>").join("");
+    sel.value = extra.includes(lang()) ? lang() : ""; sel.classList.toggle("on", extra.includes(lang()));
+  }
+  $("#langSel").onchange = e => { if (e.target.value) window.sahayak.setLang(e.target.value); };
   addEventListener("sahayak:lang", applyLabels);
   $("#helpMic").onclick = () => { $("#mic").click(); };
 
@@ -124,16 +184,16 @@
   const q = $("#q"); let filter = "all", query = "";
   const FILTERS = [["all", "All", "सभी"], ["central", "Central", "केंद्र"], ["state", "State", "राज्य"], ["verified", "✔ Verified", "✔ जाँचे गए"]];
   function renderFilters() {
-    $("#filters").innerHTML = FILTERS.map(([k, en, hi]) => `<button type="button" data-f="${k}" class="${filter === k ? "on" : ""}">${lang() === "hi" ? hi : en}</button>`).join("");
+    $("#filters").innerHTML = FILTERS.map(([k, en, hi]) => `<button type="button" data-f="${k}" class="${filter === k ? "on" : ""}">${esc(L(en, hi))}</button>`).join("");
     $$("#filters button").forEach(b => b.onclick = () => { filter = b.dataset.f; renderFilters(); renderSchemes(); });
   }
   function schemeCard(s, hl) {
     const v = VERIFIED[s.id], lg = lang();
     const st = s.crit.state ? STATES.find(x => x[0] === s.crit.state) : null;
     return `<div class="card ${hl ? "hl" : ""}" id="sc-${s.id}">
-      <div class="ctitle">${esc(s.name[lg])} <span class="tag">${s.level === "state" ? esc(st ? st[lg === "hi" ? 2 : 1] : "State") : L("Central", "केंद्र")}</span></div>
+      <div class="ctitle">${esc(s.name[lg])} <span class="tag">${s.level === "state" ? esc(st ? I18N.state(st[0], lg) : "State") : L("Central", "केंद्र")}</span></div>
       <div class="benefit">🎁 ${esc(s.benefit[lg])}</div>
-      <div class="sec">📄 ${L("Documents", "दस्तावेज़")}: <span style="font-weight:400">${s.docs.map(d => esc(DOCS[d][lg === "hi" ? 1 : 0])).join(", ")}</span></div>
+      <div class="sec">📄 ${L("Documents", "दस्तावेज़")}: <span style="font-weight:400">${s.docs.map(d => esc(I18N.doc(d, lg))).join(", ")}</span></div>
       <a class="apply" href="${s.link}" target="_blank" rel="noopener">${L("Official link", "आधिकारिक लिंक")} ↗</a>
       ${v ? `<div class="src ver">✔ ${L("Rules checked on myScheme", "नियम myScheme पर जाँचे गए")} (${v.date}) · <a href="${v.src}" target="_blank" rel="noopener">${L("source", "स्रोत")} ↗</a></div>`
           : ""}
@@ -143,7 +203,7 @@
     const t = query.toLowerCase();
     const list = SCHEMES.filter(s =>
       (filter === "all" || (filter === "verified" ? VERIFIED[s.id] : s.level === filter)) &&
-      (!t || (s.name.en + " " + s.name.hi + " " + s.benefit.en + " " + s.benefit.hi + " " + s.id).toLowerCase().includes(t)));
+      (!t || (Object.values(s.name).join(" ") + " " + Object.values(s.benefit).join(" ") + " " + s.id).toLowerCase().includes(t)));
     $("#schemeGrid").innerHTML = list.length ? list.map(s => schemeCard(s, s.id === highlight)).join("") : `<p class="empty">${L("No schemes match your search.", "कोई योजना नहीं मिली।")}</p>`;
     if (highlight) setTimeout(() => { const e = $("#sc-" + highlight); if (e) e.scrollIntoView({ block: "center" }); }, 60);
   }
@@ -170,7 +230,8 @@
   const STALE = () => L("The app server is out of date. Stop it (Ctrl+C in its window), run  node serve.js  again, then reload this page.", "ऐप सर्वर पुराना है। उसे बंद करें (उसकी विंडो में Ctrl+C), फिर  node serve.js  दोबारा चलाएँ और यह पेज रीलोड करें।");
   // one place that turns a failed API reply into a helpful sentence
   const failText = r => (r.status === 0 ? NOSERVER() : (r.status === 404 || r.status === 405) ? STALE() : errText(r.data.error));
-  function toast(en, hi) { const t = $("#toast"); t.textContent = L(en, hi); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
+  function toastRaw(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
+  function toast(en, hi) { toastRaw(L(en, hi)); }
 
   /* login / register modal */
   let mode = "login";
@@ -198,7 +259,7 @@
     btn.disabled = false;
     if (!r.ok) { $("#authErr").textContent = failText(r); return; }
     setUser(r.data.user); closeAuth();
-    toast("Welcome, " + r.data.user.name + "!", "स्वागत है, " + r.data.user.name + "!");
+    toastRaw(I18N.msg(lang(), "welcome", { name: r.data.user.name }));
     // carry a guest's local history over to the new account (once)
     const local = localHist();
     if (local.length && !(user.history || []).length) {
@@ -240,7 +301,7 @@
           <label>${L("Name", "नाम")}<input id="pName" type="text" maxlength="60" required value="${esc(user.name)}"></label>
           <label>${L("Age", "आयु")}<input id="pAge" type="number" min="0" max="120" value="${p.age ?? ""}"></label>
           <label>${L("Gender", "लिंग")}<select id="pGender">${opt("", "—", p.gender ?? "")}${opt("female", L("Female", "महिला"), p.gender)}${opt("male", L("Male", "पुरुष"), p.gender)}${opt("other", L("Other", "अन्य"), p.gender)}</select></label>
-          <label>${L("State / UT", "राज्य / केंद्रशासित प्रदेश")}<select id="pState">${opt("", "—", p.state ?? "")}${STATES.map(s => opt(s[0], s[lg === "hi" ? 2 : 1], p.state)).join("")}</select></label>
+          <label>${L("State / UT", "राज्य / केंद्रशासित प्रदेश")}<select id="pState">${opt("", "—", p.state ?? "")}${STATES.map(s => opt(s[0], I18N.state(s[0], lg), p.state)).join("")}</select></label>
           <label>${L("Occupation", "पेशा")}<select id="pOcc">${opt("", "—", p.occ ?? "")}${Object.entries(OCC).map(([k, o]) => opt(k, o[lg], p.occ)).join("")}</select></label>
           <label>${L("Family income per year (₹)", "पारिवारिक वार्षिक आय (₹)")}<input id="pIncome" type="number" min="0" step="1000" value="${p.income ?? ""}"></label>
           <label>${L("Category", "श्रेणी")}<select id="pCat">${opt("", "—", p.cat ?? "")}${Object.entries(CATS).map(([k, c]) => opt(k, c[lg], p.cat)).join("")}</select></label>
@@ -309,7 +370,7 @@
       const st = STATES.find(s => s[0] === x.p.state), oc = OCC[x.p.occ];
       const names = x.ids.map(id => SCHEMES.find(s => s.id === id)).filter(Boolean).map(s => `<li>${esc(s.name[lg])}</li>`).join("");
       return `<div class="panel hist"><h4>${esc(new Date(x.t).toLocaleString())} — ${x.ids.length} ${L("scheme(s)", "योजना(एँ)")}</h4>
-        <small>${L("Age", "आयु")} ${x.p.age} · ${st ? esc(st[lg === "hi" ? 2 : 1]) : ""} · ${oc ? esc(oc[lg]) : ""} · ₹${Number(x.p.income).toLocaleString("en-IN")}</small><ul>${names}</ul></div>`;
+        <small>${esc(I18N.msg(lg, "hist_line", { age: x.p.age, state: x.p.state || "", occ: oc ? x.p.occ : "", income: "₹" + Number(x.p.income).toLocaleString("en-IN") }))}</small><ul>${names}</ul></div>`;
     }).join("") : `<p class="empty">${L("No searches yet. Chat with the assistant to see results here.", "अभी कोई खोज नहीं। सहायक से बात करें, परिणाम यहाँ दिखेंगे।")}</p>`;
     $("#histClear").style.display = h.length ? "" : "none";
   }
@@ -353,7 +414,7 @@
     let line;
     if (w.running || w.status === "running") line = "⏳ " + L("Searching and reading schemes… this takes about a minute.", "योजनाएँ खोजी और पढ़ी जा रही हैं… लगभग एक मिनट लगेगा।");
     else if (w.status === "error") line = "⚠ " + (WERR[w.error] ? L(WERR[w.error][0], WERR[w.error][1]) : L("The last run failed.", "पिछला रन विफल रहा।"));
-    else if (w.lastRun) line = L("Last run: ", "पिछला रन: ") + when(w.lastRun) + (sum ? " · " + L("searched " + sum.queries + " topics, checked " + sum.analysed + " new scheme(s), kept " + sum.added, sum.queries + " विषय खोजे, " + sum.analysed + " नई योजना(एँ) जाँचीं, " + sum.added + " रखीं") : "") + (w.enabled ? " · " + L("next run after ", "अगला रन ") + when(w.nextRunAt) : "");
+    else if (w.lastRun) line = L("Last run: ", "पिछला रन: ") + when(w.lastRun) + (sum ? " · " + I18N.msg(lang(), "watch_summary", { q: sum.queries, a: sum.analysed, k: sum.added }) : "") + (w.enabled ? " · " + L("next run after ", "अगला रन ") + when(w.nextRunAt) : "");
     else line = L("It has not run yet.", "यह अभी तक नहीं चला।");
     const why = !w.profileComplete ? L("Save a complete profile above first.", "पहले ऊपर पूरी प्रोफ़ाइल सेव करें।") : !w.canRunNow && !w.running ? L("Once a day: next run after ", "दिन में एक बार: अगला रन ") + when(w.nextRunAt) : "";
     el.innerHTML = '<h3>🤖 ' + L("Daily Scheme Watch", "रोज़ की योजना निगरानी") + "</h3>" +

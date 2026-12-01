@@ -9,6 +9,7 @@
 </head>
 <body>
 <div id="bg" aria-hidden="true"></div>
+<div id="rail" class="rail" aria-hidden="true"></div>
 
 <aside class="side">
   <div class="brand">
@@ -31,7 +32,7 @@
     <label class="search"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 4.9 14.3l5.4 5.4 1.4-1.4-5.4-5.4A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg>
       <input id="q" type="search" placeholder="Search schemes…" data-ph-en="Search schemes…" data-ph-hi="योजनाएँ खोजें…" autocomplete="off"></label>
     <div class="seg" role="group" aria-label="Language">
-      <button id="langEn" type="button" class="on">🌐 English</button><button id="langHi" type="button">हिन्दी</button>
+      <button id="langEn" type="button" class="on">🌐 English</button><button id="langHi" type="button">हिन्दी</button><select id="langSel" class="langsel" hidden aria-label="More languages"></select>
     </div>
     <button type="button" id="loginBtn" class="loginbtn" data-en="Login" data-hi="लॉगिन">Login</button>
     <div class="usermenu" id="userMenu" hidden>
@@ -43,6 +44,13 @@
       </div>
     </div>
     <button id="lang" type="button" hidden></button>
+    <div class="mini" id="mini">
+      <span class="mtitle"><b class="mflag">✦</b> <span data-en="Your Personal" data-hi="आपका अपना">Your Personal</span> <em data-en="Welfare Scheme Finder" data-hi="कल्याण योजना खोजक">Welfare Scheme Finder</em></span>
+      <span class="mprog" id="mprog" title="Questions answered">0/7</span>
+      <button type="button" class="mbtn" id="mChat"><span data-en="💬 Chat" data-hi="💬 चैट">💬 Chat</span></button>
+      <button type="button" class="mbtn" id="mMic" title="Voice input" aria-label="Voice input">🎤</button>
+      <button type="button" class="mbtn" id="mTop" title="Back to top" aria-label="Back to top">↑</button>
+    </div>
   </header>
 
   <section id="home" class="sec">
@@ -150,6 +158,9 @@
 <script src="verified.js"></script>
 <script src="closed.js"></script>
 <script src="help.js"></script>
+<script src="i18n.js"></script>
+<!-- language packs (each one is only listed here if it passed tools/i18ntest.js AND tools/lange2e.js) -->
+<script src="lang/mr.js"></script>
 <script src="app.js"></script>
 <script src="ui.js"></script>
 </body>

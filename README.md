@@ -45,6 +45,8 @@ node tools/accounte2e.js# browser: login, saved profile, reload, voice answers w
 node tools/watchtest.js # Scheme Watch agent: dedupe, once-a-day rule, cache, scheduler, failures (scraper + model stubbed)
 node tools/featurese2e.js # browser: help lines, closed schemes, watch panel
 node tools/hivoicetest.js # Hindi speech output: notice when no Hindi voice is installed, works when one is
+node tools/minitest.js  # slim sticky banner: appears when the hero scrolls away, never covers controls, buttons work
+node tools/railtest.js  # floating 3D rail: always visible, moves with scroll, light, no GPU needed, never covers content
 node tools/parsetest.js # 105 spoken/typed answers ("Mail" -> male, "O B C", "twenty five", "one lakh"...)
 ```
 

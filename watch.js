@@ -95,7 +95,7 @@ async function execute(user) {
       if (a.eligibility === "unlikely") continue;                                // the model judged it not for this person
       if (a.status === "closed") stats.closed++;
       items.push({ slug: h.slug, title: page.title, url: page.url, status: a.status, closedNote: a.closed_note, eligibility: a.eligibility, benefit: a.benefit_en,
-        why: { en: a.why_en, hi: a.why_hi || a.why_en }, reasons: a.reasons_en, deadline: a.deadline, runAt: now, ai: byAI });
+        why: Object.assign({ en: a.why_en, hi: a.why_hi || a.why_en }, a.why || {}), reasons: a.reasons_en, deadline: a.deadline, runAt: now, ai: byAI });
     }
     stats.added = items.length;
     const merged = [...items, ...w0.items.filter(o => !items.some(n => n.slug === o.slug))].slice(0, MAX_ITEMS);

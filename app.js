@@ -4,18 +4,21 @@
   const msgs = $("#messages"), chips = $("#chips"), form = $("#form"), input = $("#input");
   const micBtn = $("#mic"), ttsBtn = $("#tts"), langBtn = $("#lang");
 
-  let lang = localStorage.getItem("lang") || "en";
+  I18N.applyAll();
+  let lang = I18N.has(localStorage.getItem("lang")) ? localStorage.getItem("lang") : "en";
   let speakOn = localStorage.getItem("tts") !== "off";
   let profile = {};
   let stepIdx = 0;
   let done = false;
 
-  const L = (en, hi) => (lang === "hi" ? hi : en);
-  const tx = o => o[lang];
+  const L = (en, hi) => I18N.t(lang, en, hi);
+  // data objects {en,hi,mr,…} or rule sentences {k,v,en,hi} -> text in the current language
+  const tx = o => (o[lang] !== undefined ? o[lang] : o.k ? I18N.msg(lang, o.k, o.v) : o.en);
   const money = n => "₹" + Number(n).toLocaleString("en-IN");
 
   /* ---------- parsing helpers (typed AND spoken answers) ---------- */
-  const deva = s => s.replace(/[०-९]/g, d => "०१२३४५६७८९".indexOf(d));
+  const deva = I18N.digits;                                   // native digits (Devanagari, Bengali, Tamil, Telugu…) -> 0-9
+  const PA = I18N.parseAll();                                 // vocabulary contributed by every language pack (all are always accepted)
   // Speech recognisers return "Mail." for male, "o b c" for OBC, "twenty five" for 25... normalise first.
   const norm = s => {
     let t = deva(String(s).toLowerCase())
@@ -49,28 +52,33 @@
   const NUMW = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
     sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, "पाँच": 5, "पांच": 5, "छः": 6, "छे": 6 };
   HI_NUMS.forEach((w, i) => { if (!(w in NUMW)) NUMW[w] = i + 1; });
+  for (const [w, n] of Object.entries(PA.numbers)) if (!(w in NUMW)) NUMW[w] = n;           // other languages' number words
+  const HUNDRED = ["hundred", "सौ", ...PA.hundred], THOUSAND = ["thousand", ...PA.thousand], POINT = ["point", ...PA.point];
   // "twenty five" -> "25", "two lakh" -> "2 lakh", "one point five lakh" -> "1.5 lakh", "डेढ़ लाख" -> "1.5 लाख"
   function numberWords(t) {
     t = t.replace(/डेढ़|डेढ/g, "1.5").replace(/ढाई/g, "2.5").replace(/\bhalf\b/g, "0.5");
+    for (const [w, v] of Object.entries(PA.decimals)) t = t.split(w).join(v);
     const w = t.split(" "), out = []; let i = 0;
     while (i < w.length) {
       let n = NUMW[w[i]];
       if (n === undefined) { out.push(w[i]); i++; continue; }
       i++;
       if (n >= 20 && n % 10 === 0 && NUMW[w[i]] !== undefined && NUMW[w[i]] < 10) { n += NUMW[w[i]]; i++; }
-      if (w[i] === "hundred" || w[i] === "सौ") { n *= 100; i++; if (w[i] === "and") i++; if (NUMW[w[i]] !== undefined) { let m = NUMW[w[i]]; i++; if (m >= 20 && m % 10 === 0 && NUMW[w[i]] !== undefined && NUMW[w[i]] < 10) { m += NUMW[w[i]]; i++; } n += m; } }
-      if (w[i] === "thousand") { n *= 1000; i++; }
+      if (HUNDRED.includes(w[i])) { n *= 100; i++; if (w[i] === "and") i++; if (NUMW[w[i]] !== undefined) { let m = NUMW[w[i]]; i++; if (m >= 20 && m % 10 === 0 && NUMW[w[i]] !== undefined && NUMW[w[i]] < 10) { m += NUMW[w[i]]; i++; } n += m; } }
+      if (THOUSAND.includes(w[i])) { n *= 1000; i++; }
       out.push(String(n));
     }
-    return out.join(" ").replace(/(\d+) point (\d+)/g, "$1.$2");
+    let r = out.join(" ");
+    for (const pt of POINT) r = r.split(" " + pt + " ").join(" . ");
+    return r.replace(/(\d+) (?:point|\.) (\d+)/g, "$1.$2");
   }
 
   function parseAge(t) { const m = numberWords(norm(t)).match(/\d{1,3}/); if (!m) return null; const n = +m[0]; return n >= 0 && n <= 120 ? n : null; }
 
   const G_ALIAS = {
-    female: ["female", "females", "woman", "women", "girl", "lady", "femail", "feemale", "fimale", "famale", "feamle", "फीमेल", "फिमेल", "फेमेल", "महिला", "औरत", "लड़की", "स्त्री", "लेडी", "गर्ल"],
-    male: ["male", "males", "man", "boy", "gent", "mail", "mel", "meal", "mayle", "मेल", "मैल", "पुरुष", "आदमी", "लड़का", "मर्द", "बॉय"],
-    other: ["other", "others", "orther", "transgender", "trans", "अन्य", "अदर", "ट्रांसजेंडर", "तीसरा"]
+    female: ["female", "females", "woman", "women", "girl", "lady", "femail", "feemale", "fimale", "famale", "feamle", "फीमेल", "फिमेल", "फेमेल", "महिला", "औरत", "लड़की", "स्त्री", "लेडी", "गर्ल", ...PA.female],
+    male: ["male", "males", "man", "boy", "gent", "mail", "mel", "meal", "mayle", "मेल", "मैल", "पुरुष", "आदमी", "लड़का", "मर्द", "बॉय", ...PA.male],
+    other: ["other", "others", "orther", "transgender", "trans", "अन्य", "अदर", "ट्रांसजेंडर", "तीसरा", ...PA.other]
   };
   function parseGender(t) { return fuzzy(t, G_ALIAS); }
 
@@ -80,6 +88,7 @@
     for (const [code, en, hi] of STATES) {
       const e = en.toLowerCase();
       if (t.includes(e) || t.includes(hi)) { if (!best || e.length > best.len) best = { code, len: e.length }; }
+      for (const nm of PA.states[code] || []) if (t.includes(norm(nm))) { if (!best || nm.length > best.len) best = { code, len: nm.length }; }   // names in other scripts
     }
     if (best) return best.code;
     for (const [code] of STATES) if (hasWord(t, code.toLowerCase()) && t.length <= 3) return code;
@@ -99,6 +108,7 @@
     salaried: ["सैलरी", "सैलरीड", "नौकरी", "नौकरीपेशा"], artisan: ["आर्टिसन", "कारीगर"], vendor: ["वेंडर", "विक्रेता", "रेहड़ी"],
     fisher: ["फिशर", "फिशरमैन", "मछुआरा", "fisherman"], homemaker: ["होममेकर", "हाउसवाइफ", "गृहिणी"], retired: ["रिटायर्ड", "रिटायर", "सेवानिवृत्त", "pensioner"]
   };
+  for (const [k, v] of Object.entries(PA.occ)) OCC_EXTRA[k] = [...(OCC_EXTRA[k] || []), ...v];
   function parseOcc(t) {
     t = norm(t);
     const order = ["unemployed", ...Object.keys(OCC).filter(k => k !== "unemployed")];      // "job seeker" must not read as salaried
@@ -107,29 +117,31 @@
     return fuzzy(t, table);
   }
 
+  const LAKH = ["lakh", "lac", "lakhs", "lacs", "लाख", ...PA.lakh], THOU = ["k", "thousand", "हज़ार", "हजार", ...PA.thousand], CRORE = ["crore", "करोड़", ...PA.crore];
+  const UNIT_RE = new RegExp("(\\d+(?:\\.\\d+)?)\\s*(" + [...LAKH, ...THOU, ...CRORE, "l"].map(u => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")?(?![\\p{L}\\p{M}])", "u");
   function parseIncome(t) {
     t = numberWords(norm(t)).replace(/,/g, "");
     if (/^(none|nil|nothing|no income|zero|0|कोई नहीं|शून्य)$/.test(t)) return 0;
-    const m = t.match(/(\d+(\.\d+)?)\s*(lakh|lac|lakhs|lacs|लाख|l\b|k\b|thousand|हज़ार|हजार|crore|करोड़)?/);
+    const m = t.match(UNIT_RE);
     if (!m) return null;
-    let n = parseFloat(m[1]); const u = m[3] || "";
-    if (/lakh|lac|लाख|^l$/.test(u)) n *= 100000;
-    else if (/^k$|thousand|हज़ार|हजार/.test(u)) n *= 1000;
-    else if (/crore|करोड़/.test(u)) n *= 10000000;
+    let n = parseFloat(m[1]); const u = m[2] || "";
+    if (LAKH.includes(u) || u === "l") n *= 100000;
+    else if (THOU.includes(u)) n *= 1000;
+    else if (CRORE.includes(u)) n *= 10000000;
     else if (/month|महीन|monthly|pm\b/.test(t)) n *= 12;
     return Math.round(n);
   }
 
   const C_ALIAS = {
-    sc: ["sc", "एससी", "एस सी", "scheduled caste", "अनुसूचित जाति", "dalit", "दलित"],
-    st: ["st", "एसटी", "एस टी", "tribal", "scheduled tribe", "अनुसूचित जनजाति", "adivasi", "आदिवासी"],
-    obc: ["obc", "ओबीसी", "backward", "पिछड़ा", "पिछड़ी"],
-    general: ["general", "gen", "जनरल", "सामान्य", "ews", "unreserved", "open"]
+    sc: ["sc", "एससी", "एस सी", "scheduled caste", "अनुसूचित जाति", "dalit", "दलित", ...PA.sc],
+    st: ["st", "एसटी", "एस टी", "tribal", "scheduled tribe", "अनुसूचित जनजाति", "adivasi", "आदिवासी", ...PA.st],
+    obc: ["obc", "ओबीसी", "backward", "पिछड़ा", "पिछड़ी", ...PA.obc],
+    general: ["general", "gen", "जनरल", "सामान्य", "ews", "unreserved", "open", ...PA.general]
   };
   function parseCat(t) { return fuzzy(t, C_ALIAS); }
 
-  const YES = ["yes", "yeah", "yep", "yup", "ya", "yess", "haan", "han", "haa", "ha", "हाँ", "हां", "हा", "जी", "है", "correct", "sure", "i do", "have"];
-  const NO = ["no", "nope", "nah", "nahi", "nahin", "नहीं", "नही", "नहि", "ना", "न", "dont", "donot", "not", "none", "nothing"];
+  const YES = ["yes", "yeah", "yep", "yup", "ya", "yess", "haan", "han", "haa", "ha", "हाँ", "हां", "हा", "जी", "है", "correct", "sure", "i do", "have", ...PA.yes];
+  const NO = ["no", "nope", "nah", "nahi", "nahin", "नहीं", "नही", "नहि", "ना", "न", "dont", "donot", "not", "none", "nothing", ...PA.no];
   function parseYesNo(t) {
     const words = norm(t).split(" ").filter(Boolean);
     if (words.some(w => NO.includes(w))) return false;
@@ -207,39 +219,39 @@
   let rec = null, voiceMode = false, listening = false, speaking = false;
   let speakId = 0, lastT = "", lastAt = 0, silent = 0, listenTimer = null, fileNoted = false;
 
-  function say(en, hi) { bubble(esc(L(en, hi)), "bot", ""); }   // visible message, not spoken
+  function say(en, hi) { return bubble(esc(L(en, hi)), "bot", ""); }   // visible message, not spoken
 
   /* Speaking Hindi needs a Hindi voice on the device. Without one the browser stays silent or mangles Devanagari,
    * so we don't try: the answer stays on screen, we explain once how to add a voice, and listening carries on. */
-  let voicesTimedOut = false, hiNoticeShown = false;
-  function hindiVoiceState() {
+  let voicesTimedOut = false; const voiceNoticeShown = {};
+  function voiceState(l) {
     const v = speechSynthesis.getVoices();
     if (!v.length) return voicesTimedOut ? "no" : "unknown";                    // voices load asynchronously
-    return v.some(x => /^hi/i.test(x.lang.replace("_", "-"))) ? "yes" : "no";
+    const pre = I18N.meta(l).speech.split("-")[0].toLowerCase();
+    return v.some(x => x.lang.replace("_", "-").toLowerCase().startsWith(pre)) ? "yes" : "no";
   }
   function whenVoicesLoaded(cb) {
     let fired = false; const go = () => { if (!fired) { fired = true; cb(); } };
     speechSynthesis.addEventListener("voiceschanged", go, { once: true });
     setTimeout(() => { if (!speechSynthesis.getVoices().length) voicesTimedOut = true; go(); }, 1500);
   }
-  function noHindiVoiceNotice() {
-    if (hiNoticeShown) return; hiNoticeShown = true;
-    say("ℹ️ No Hindi voice is installed on this device, so I can't speak Hindi aloud. My answers stay on screen, and speaking to me in Hindi still works. To add a voice: Windows → Settings → Time & language → Speech → Manage voices → Add voices → Hindi, then reload this page (Edge may also offer online Hindi voices). On a phone or Mac, install a Hindi text-to-speech voice in the system's speech settings.",
-        "ℹ️ इस डिवाइस पर हिन्दी आवाज़ (voice) इंस्टॉल नहीं है, इसलिए मैं हिन्दी में बोलकर जवाब नहीं दे सकता। मेरे उत्तर स्क्रीन पर दिखते रहेंगे, और माइक से हिन्दी में बोलना फिर भी काम करेगा। आवाज़ जोड़ने के लिए: Windows → Settings → Time & language → Speech → Manage voices → Add voices → Hindi चुनें, फिर यह पेज रीलोड करें (Edge में ऑनलाइन हिन्दी आवाज़ें भी मिल सकती हैं)। फ़ोन या Mac पर सिस्टम की स्पीच सेटिंग में हिन्दी टेक्स्ट-टू-स्पीच आवाज़ इंस्टॉल करें।");
+  function noVoiceNotice(l) {                                                    // once per language, in that language
+    if (voiceNoticeShown[l]) return; voiceNoticeShown[l] = true;
+    const t = I18N.msg(l, "no_voice"); if (t) bubble(esc(t), "bot", "");
   }
 
   function speak(text) {
     if (!("speechSynthesis" in window)) { maybeListen(); return; }
-    if (lang === "hi") {
-      const st = hindiVoiceState();
+    if (lang !== "en") {
+      const st = voiceState(lang);
       if (st === "unknown") { whenVoicesLoaded(() => speak(text)); return; }
-      if (st === "no") { noHindiVoiceNotice(); speaking = false; maybeListen(); return; }
+      if (st === "no") { noVoiceNotice(lang); speaking = false; maybeListen(); return; }
     }
     stopListen();
     speechSynthesis.cancel();
-    const id = ++speakId;
-    const u = new SpeechSynthesisUtterance(text.replace(/[₹•✓✗]/g, m => (m === "₹" ? "rupees " : "")));
-    u.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    const id = ++speakId, meta = I18N.meta(lang);
+    const u = new SpeechSynthesisUtterance(text.replace(/[₹•✓✗]/g, m => (m === "₹" ? meta.rupees + " " : "")));
+    u.lang = meta.speech;
     const v = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").toLowerCase().startsWith(u.lang.toLowerCase()))
            || speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
     if (v) u.voice = v;
@@ -260,7 +272,7 @@
 
   function startListen() {
     rec = new SR();
-    rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    rec.lang = I18N.meta(lang).speech;
     rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 3;
     rec.onstart = () => { listening = true; };
     rec.onend = () => { listening = false; if (voiceMode && !speaking) maybeListen(); };
@@ -277,7 +289,7 @@
             "माइक की अनुमति बंद है। एड्रेस बार में 🔒 पर क्लिक करके माइक की अनुमति दें, फिर 🎤 दबाएँ। (सुझाव: ऐप को http://localhost:5173 पर खोलें ताकि ब्राउज़र चुनाव याद रखे।)");
       else if (e.error === "audio-capture") say("No microphone was found. Please connect one.", "कोई माइक नहीं मिला। कृपया माइक जोड़ें।");
       else if (e.error === "network") say("Voice recognition needs an internet connection (the browser uses an online speech service).", "वॉइस पहचान के लिए इंटरनेट चाहिए (ब्राउज़र ऑनलाइन सेवा उपयोग करता है)।");
-      else say("Voice input stopped (" + e.error + "). Tap 🎤 to try again.", "वॉइस इनपुट रुक गया (" + e.error + ")। फिर से 🎤 दबाएँ।");
+      else bubble(esc(I18N.msg(lang, "voice_stopped", { err: e.error })), "bot", "");
     };
     rec.onresult = e => {
       const r = e.results[e.resultIndex]; if (!r || !r.isFinal) return;
@@ -306,49 +318,38 @@
   }
 
   /* ---------- eligibility engine ---------- */
+  // Every sentence is a template code + values, so any language can render it (templates live in i18n.js and the lang packs).
+  const R = (k, v) => ({ k, v, en: I18N.msg("en", k, v), hi: I18N.msg("hi", k, v) });
   function evaluate(s, p) {
     const c = s.crit, pass = [], fail = [];
-    const occName = tx(OCC[p.occ]);
     if (c.age) {
       const [a, b] = c.age;
-      if (p.age < a) fail.push({ en: `Minimum age is ${a}; you are ${p.age}.`, hi: `न्यूनतम आयु ${a} वर्ष है; आपकी आयु ${p.age} है।` });
-      else if (p.age > b) fail.push({ en: `Maximum age is ${b}; you are ${p.age}.`, hi: `अधिकतम आयु ${b} वर्ष है; आपकी आयु ${p.age} है।` });
-      else if (b >= 120) pass.push({ en: `Age ${p.age} meets the minimum of ${a}.`, hi: `आपकी आयु ${p.age} न्यूनतम ${a} वर्ष की शर्त पूरी करती है।` });
-      else pass.push({ en: `Age ${p.age} is within ${a}–${b} years.`, hi: `आपकी आयु ${p.age} वर्ष, ${a}–${b} वर्ष की सीमा में है।` });
+      if (p.age < a) fail.push(R("age_min", { a, p: p.age }));
+      else if (p.age > b) fail.push(R("age_max", { b, p: p.age }));
+      else if (b >= 120) pass.push(R("age_ok_min", { a, p: p.age }));
+      else pass.push(R("age_ok_range", { a, b, p: p.age }));
     }
     if (c.gender) {
-      if (p.gender !== c.gender) fail.push({ en: "This scheme is only for women/girls.", hi: "यह योजना केवल महिलाओं/बालिकाओं के लिए है।" });
-      else pass.push({ en: "Open to women/girls.", hi: "महिलाओं/बालिकाओं के लिए उपलब्ध।" });
+      if (p.gender !== c.gender) fail.push(R("gender_fail")); else pass.push(R("gender_ok"));
     }
     if (c.occ) {
-      if (!c.occ.includes(p.occ)) fail.push({
-        en: `For ${c.occ.map(k => OCC[k].en.toLowerCase()).join(" / ")} only; you are a ${OCC[p.occ].en.toLowerCase()}.`,
-        hi: `केवल ${c.occ.map(k => OCC[k].hi).join(" / ")} के लिए; आप ${OCC[p.occ].hi} हैं।` });
-      else pass.push({ en: `Your occupation (${OCC[p.occ].en}) is covered.`, hi: `आपका पेशा (${OCC[p.occ].hi}) इसमें शामिल है।` });
+      if (!c.occ.includes(p.occ)) fail.push(R("occ_fail", { occs: c.occ, occ: p.occ })); else pass.push(R("occ_ok", { occ: p.occ }));
     }
     if (c.cat) {
-      if (!c.cat.includes(p.cat)) fail.push({
-        en: `For ${c.cat.map(k => CATS[k].en).join("/")} category only; you selected ${CATS[p.cat].en}.`,
-        hi: `केवल ${c.cat.map(k => CATS[k].hi).join("/")} श्रेणी के लिए; आपने ${CATS[p.cat].hi} चुना।` });
-      else pass.push({ en: `Your category (${CATS[p.cat].en}) qualifies.`, hi: `आपकी श्रेणी (${CATS[p.cat].hi}) पात्र है।` });
+      if (!c.cat.includes(p.cat)) fail.push(R("cat_fail", { cats: c.cat, cat: p.cat })); else pass.push(R("cat_ok", { cat: p.cat }));
     }
     if (c.inc != null) {
-      if (p.income > c.inc) fail.push({ en: `Family income must be at most ${money(c.inc)}/year; yours is ${money(p.income)}.`, hi: `पारिवारिक आय अधिकतम ${money(c.inc)}/वर्ष होनी चाहिए; आपकी ${money(p.income)} है।` });
-      else pass.push({ en: `Income ${money(p.income)} is within the ${money(c.inc)} limit.`, hi: `आय ${money(p.income)}, ${money(c.inc)} की सीमा के भीतर है।` });
+      if (p.income > c.inc) fail.push(R("inc_fail", { max: money(c.inc), inc: money(p.income) })); else pass.push(R("inc_ok", { max: money(c.inc), inc: money(p.income) }));
     }
     if (c.dis) {
-      if (!p.dis) fail.push({ en: "Requires a certified disability (40%+).", hi: "प्रमाणित दिव्यांगता (40%+) आवश्यक है।" });
-      else pass.push({ en: "Your disability status qualifies.", hi: "आपकी दिव्यांगता की स्थिति पात्र है।" });
+      if (!p.dis) fail.push(R("dis_fail")); else pass.push(R("dis_ok"));
     }
-    if (c.state) {
-      const nm = STATES.find(s => s[0] === c.state);
-      pass.push({ en: `Available to residents of ${nm[1]}.`, hi: `${nm[2]} के निवासियों के लिए उपलब्ध।` });
-    }
+    if (c.state) pass.push(R("state_ok", { state: c.state }));
     if (c.custom) {
       const r = c.custom(p);
-      if (r) fail.push(r); else if (s.id === "standup") pass.push({ en: "You qualify as a woman / SC / ST entrepreneur.", hi: "आप महिला / SC / ST उद्यमी के रूप में पात्र हैं।" });
+      if (r) fail.push(r); else if (s.id === "standup") pass.push(R("standup_ok"));
     }
-    if (!pass.length && !fail.length) pass.push({ en: "Open to all citizens.", hi: "सभी नागरिकों के लिए उपलब्ध।" });
+    if (!pass.length && !fail.length) pass.push(R("open_all"));
     return { ok: fail.length === 0, pass, fail, note: c.note };
   }
 
@@ -380,7 +381,7 @@
       <div class="help">💡 <b>${L("How it helps you", "आपको कैसे मदद करेगी")}:</b> ${esc(helpFor(s, profile, lang))}</div>
       <div class="sec">✅ ${L("Why you qualify", "आप क्यों पात्र हैं")}</div>${li(r.pass.map(tx))}
       ${r.note ? `<div class="note">⚠ ${L("Also check:", "यह भी देखें:")} ${esc(tx(r.note))}</div>` : ""}
-      <div class="sec">📄 ${L("Documents needed", "आवश्यक दस्तावेज़")}</div>${li(s.docs.map(d => DOCS[d][lang === "hi" ? 1 : 0]))}
+      <div class="sec">📄 ${L("Documents needed", "आवश्यक दस्तावेज़")}</div>${li(s.docs.map(d => I18N.doc(d, lang)))}
       <a class="apply" href="${s.link}" target="_blank" rel="noopener">${L("Official link / Apply", "आधिकारिक लिंक / आवेदन")} ↗</a>
       ${srcLine(s)}
     </div>`;
@@ -409,8 +410,7 @@
     done = true;
     const p = profile, { el, no } = runAll(p);
     const st = STATES.find(x => x[0] === p.state);
-    bot(L(`Thanks! Based on your details (age ${p.age}, ${st[1]}, ${OCC[p.occ].en}, income ${money(p.income)}, ${CATS[p.cat].en}), you appear eligible for ${el.length} scheme(s).`,
-          `धन्यवाद! आपकी जानकारी (आयु ${p.age}, ${st[2]}, ${OCC[p.occ].hi}, आय ${money(p.income)}, ${CATS[p.cat].hi}) के अनुसार आप ${el.length} योजना(ओं) के लिए पात्र प्रतीत होते हैं।`));
+    bot(I18N.msg(lang, "results_summary", { age: p.age, state: p.state, occ: p.occ, income: money(p.income), cat: p.cat, n: el.length }));
     if (el.length) bubble(`<div class="cards">${el.map(x => eligibleCard(x.s, x.r)).join("")}</div>`, "bot wide", "");
     const cl = matchClosed(p);
     if (cl.length) bubble(`<div class="sec big">🔒 ${L("Closed schemes that matched your criteria (they were open before)", "आपके मानदंड से मेल खाने वाली बंद योजनाएँ (पहले खुली थीं)")}</div>
@@ -426,23 +426,22 @@
   }
 
   function explainScheme(text) {
-    const t = norm(text).replace(/[^a-z0-9ऀ-ॿ ]/g, " ");
-    const words = t.split(/\s+/).filter(w => w.length > 2 && !["why","not","the","scheme","yojana","योजना","for","can","get","क्यों","नहीं"].includes(w));
+    const t = norm(text).replace(/[^\p{L}\p{M}\p{N} ]/gu, " ");
+    const words = t.split(/\s+/).filter(w => w.length > 2 && !["why","not","the","scheme","yojana","योजना","for","can","get","क्यों","नहीं", ...PA.stop].includes(w));
     if (!words.length) return false;
     let best = null, bs = 0;
     for (const s of SCHEMES) {
-      const n = (s.name.en + " " + s.name.hi + " " + s.id).toLowerCase();
+      const n = (Object.values(s.name).join(" ") + " " + s.id).toLowerCase();
       const sc = words.filter(w => n.includes(w)).length;
       if (sc > bs) { bs = sc; best = s; }
     }
     if (!best) return false;
     const r = evaluate(best, profile);
     if (best.crit.state && best.crit.state !== profile.state) {
-      const nm = STATES.find(x => x[0] === best.crit.state);
-      bot(L(`${best.name.en} is only for residents of ${nm[1]}.`, `${best.name.hi} केवल ${nm[2]} के निवासियों के लिए है।`));
-    } else if (r.ok) bubble(eligibleCard(best, r), "bot wide", L(`You qualify for ${best.name.en}.`, `आप ${best.name.hi} के लिए पात्र हैं।`));
+      bot(I18N.msg(lang, "explain_state_only", { name: tx(best.name), state: best.crit.state }));
+    } else if (r.ok) bubble(eligibleCard(best, r), "bot wide", I18N.msg(lang, "explain_yes", { name: tx(best.name) }));
     else bubble(`<div class="cards">${notCard(best, r).replace("<details", "<details open")}</div>`, "bot wide",
-      L(`You don't qualify for ${best.name.en}. ` + r.fail.map(f => f.en).join(" "), `आप ${best.name.hi} के लिए पात्र नहीं हैं। ` + r.fail.map(f => f.hi).join(" ")));
+      I18N.msg(lang, "explain_no", { name: tx(best.name), reasons: r.fail.map(tx).join(" ") }));
     return true;
   }
 
@@ -459,7 +458,8 @@
 
   /* ---------- Q&A assistant (needs the local server + a Claude key; otherwise the app works without it) ---------- */
   let aiOn = false, aiBusy = false;
-  const QWORDS = /\?|^(what|how|why|can|could|which|where|when|who|does|do|is|are|will|should|tell me|explain)\b|^(क्या|कैसे|क्यों|कौन|कहाँ|कहां|कब|कितन|बताओ|बताइए|समझाओ)/i;
+  const QWORDS = new RegExp("\\?|^(what|how|why|can|could|which|where|when|who|does|do|is|are|will|should|tell me|explain)\\b|^(क्या|कैसे|क्यों|कौन|कहाँ|कहां|कब|कितन|बताओ|बताइए|समझाओ" + PA.q.map(w => "|" + w).join("") + ")", "i");
+  const RESTART_RE = new RegExp("start over|restart|reset|फिर से|दोबारा" + PA.restart.map(w => "|" + w).join(""), "i");
   const looksLikeQuestion = t => t.trim().split(/\s+/).length >= 3 && QWORDS.test(t.trim());
 
   function aiContext() {                                   // the rules engine's verdicts: the model must not contradict these
@@ -506,7 +506,12 @@
   }
   const aiHint = () => say("💬 You can also ask me questions anytime, e.g. “What documents are needed for PM Kisan?”", "💬 आप कभी भी प्रश्न पूछ सकते हैं, जैसे “पीएम किसान के लिए कौन से दस्तावेज़ चाहिए?”");
   if (location.protocol.startsWith("http")) {
-    fetch("/api/health").then(r => r.json()).then(j => { aiOn = !!j.ai; if (aiOn) aiHint(); }).catch(() => {});
+    fetch("/api/health").then(r => r.json()).then(j => {
+      aiOn = !!j.ai; if (!aiOn) return;
+      const question = msgs.lastElementChild, untouched = !msgs.querySelector(".msg.me");
+      const d = aiHint();
+      if (untouched && question && d && question !== d) msgs.insertBefore(d, question);        // greeting -> hint -> first question
+    }).catch(() => {});
   }
 
   function handle(raw, label) {
@@ -516,7 +521,7 @@
     me(label || raw); input.value = "";
     if (!done && aiOn && looksLikeQuestion(raw)) { askAI(raw).then(() => { if (!done) ask(); }); return; }
     if (done) {
-      if (/start over|restart|reset|फिर से|दोबारा/i.test(raw)) return start(true);
+      if (RESTART_RE.test(raw)) return start(true);
       if (aiOn && (looksLikeQuestion(raw) || raw.split(/\s+/).length > 3)) { askAI(raw); return; }
       if (!explainScheme(raw)) bot(L("Type a scheme name (e.g. PM Kisan) to see why you do or don't qualify, or press Start over.", "योजना का नाम लिखें (जैसे पीएम किसान), या फिर से शुरू करें।"));
       return;
@@ -526,7 +531,7 @@
     if (v === null) { bot(BAD[s.key]()); return; }
     if (s.key === "dis") v = !!v;
     if (s.key === "income" && /^\d+$/.test(raw) && +raw < 1000 && +raw > 0) { /* ambiguous small number */
-      bot(L(`I read that as ${money(+raw)} per year. Type the full amount if that's wrong.`, `मैंने इसे ${money(+raw)} प्रति वर्ष समझा। गलत हो तो पूरी राशि लिखें।`));
+      bot(I18N.msg(lang, "income_read_as", { amount: money(+raw) }));
     }
     profile[s.key] = v; stepIdx++;
     window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: { ...profile } } }));
@@ -538,8 +543,8 @@
     window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: {} } }));
     bot(L("Namaste! 🙏 I'll help you find government welfare schemes you may be eligible for. I'll ask a few quick questions. You can type, tap an option, or use the 🎤 mic.",
           "नमस्ते! 🙏 मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद करूँगा जिनके लिए आप पात्र हो सकते हैं। कुछ छोटे प्रश्न पूछूँगा। आप लिख सकते हैं, विकल्प चुन सकते हैं या 🎤 माइक उपयोग कर सकते हैं।"));
-    ask();
     if (aiOn) aiHint();
+    ask();
   }
 
   /* ---------- wiring ---------- */
@@ -552,14 +557,16 @@
   form.addEventListener("submit", e => { e.preventDefault(); handle(input.value); });
   micBtn.onclick = toggleMic;
   ttsBtn.onclick = () => { speakOn = !speakOn; localStorage.setItem("tts", speakOn ? "on" : "off"); if (!speakOn && "speechSynthesis" in window) speechSynthesis.cancel(); applyLangUI(); };
-  langBtn.onclick = () => { lang = lang === "en" ? "hi" : "en"; localStorage.setItem("lang", lang); applyLangUI(); start(); };
+  function setLang(code) { if (!I18N.has(code) || code === lang) return; lang = code; localStorage.setItem("lang", lang); applyLangUI(); start(); }
+  langBtn.onclick = () => setLang(lang === "en" ? "hi" : "en");
 
   const dl = $("#statelist");
-  STATES.forEach(([, en, hi]) => { dl.insertAdjacentHTML("beforeend", `<option value="${en}"><option value="${hi}">`); });
+  STATES.forEach(([code]) => { const seen = new Set(); for (const l of I18N.codes()) { const n = I18N.state(code, l); if (!seen.has(n)) { seen.add(n); dl.insertAdjacentHTML("beforeend", `<option value="${n}">`); } } });
   if ("speechSynthesis" in window) speechSynthesis.getVoices();
   $("#count").textContent = SCHEMES.length;
   /* ---------- hooks for the dashboard (saved profile) ---------- */
   window.sahayak = {
+    setLang, getLang: () => lang,
     getProfile: () => ({ ...profile }),
     isComplete: p => STEPS.every(s => p && p[s.key] !== undefined && p[s.key] !== null && p[s.key] !== ""),
     useProfile(p) {                                    // skip the questions and show results for a saved profile
