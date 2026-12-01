@@ -202,3 +202,18 @@ details.no summary::before{content:"▸ ";color:var(--red)}details.no[open] summ
 .modal-card input,.pform input,.pform select,.danger input{height:auto;width:100%}
 .danger .row input{width:auto;flex:1;min-width:180px}
 .pform .row{margin-top:6px}
+
+/* "How it helps you", closed schemes */
+.help{margin:6px 0 4px;font-size:14px;background:rgba(111,149,255,.12);border:1px solid rgba(111,149,255,.35);border-radius:8px;padding:7px 11px;color:#dfe8ff}
+.card.closed{border-left:4px solid #8a8fa8;background:#161d4a}
+.pill-closed{font-size:11px;font-weight:700;background:#5d6482;color:#fff;padding:1px 10px;border-radius:99px;margin-left:6px}
+.card.closed .when{margin:4px 0 6px;font-size:14px;color:#e3e8ff}
+
+/* Daily Scheme Watch */
+.watch h3{margin:0 0 8px}.whead{margin:16px 0 8px;font-size:15px}
+.switch{display:flex;align-items:center;gap:8px;color:var(--ink);font-size:14px;margin:0}
+.switch input{width:auto;height:auto;accent-color:#3a5af0}
+.wstat{margin:10px 0 4px;color:#d5defc;font-size:14px}
+.newtag{background:#e8741a;color:#fff}
+.watch .card a{color:#cfe0ff}
+.watch .row .primary{padding:8px 16px}

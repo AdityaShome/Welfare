@@ -209,8 +209,32 @@
 
   function say(en, hi) { bubble(esc(L(en, hi)), "bot", ""); }   // visible message, not spoken
 
+  /* Speaking Hindi needs a Hindi voice on the device. Without one the browser stays silent or mangles Devanagari,
+   * so we don't try: the answer stays on screen, we explain once how to add a voice, and listening carries on. */
+  let voicesTimedOut = false, hiNoticeShown = false;
+  function hindiVoiceState() {
+    const v = speechSynthesis.getVoices();
+    if (!v.length) return voicesTimedOut ? "no" : "unknown";                    // voices load asynchronously
+    return v.some(x => /^hi/i.test(x.lang.replace("_", "-"))) ? "yes" : "no";
+  }
+  function whenVoicesLoaded(cb) {
+    let fired = false; const go = () => { if (!fired) { fired = true; cb(); } };
+    speechSynthesis.addEventListener("voiceschanged", go, { once: true });
+    setTimeout(() => { if (!speechSynthesis.getVoices().length) voicesTimedOut = true; go(); }, 1500);
+  }
+  function noHindiVoiceNotice() {
+    if (hiNoticeShown) return; hiNoticeShown = true;
+    say("ℹ️ No Hindi voice is installed on this device, so I can't speak Hindi aloud. My answers stay on screen, and speaking to me in Hindi still works. To add a voice: Windows → Settings → Time & language → Speech → Manage voices → Add voices → Hindi, then reload this page (Edge may also offer online Hindi voices). On a phone or Mac, install a Hindi text-to-speech voice in the system's speech settings.",
+        "ℹ️ इस डिवाइस पर हिन्दी आवाज़ (voice) इंस्टॉल नहीं है, इसलिए मैं हिन्दी में बोलकर जवाब नहीं दे सकता। मेरे उत्तर स्क्रीन पर दिखते रहेंगे, और माइक से हिन्दी में बोलना फिर भी काम करेगा। आवाज़ जोड़ने के लिए: Windows → Settings → Time & language → Speech → Manage voices → Add voices → Hindi चुनें, फिर यह पेज रीलोड करें (Edge में ऑनलाइन हिन्दी आवाज़ें भी मिल सकती हैं)। फ़ोन या Mac पर सिस्टम की स्पीच सेटिंग में हिन्दी टेक्स्ट-टू-स्पीच आवाज़ इंस्टॉल करें।");
+  }
+
   function speak(text) {
     if (!("speechSynthesis" in window)) { maybeListen(); return; }
+    if (lang === "hi") {
+      const st = hindiVoiceState();
+      if (st === "unknown") { whenVoicesLoaded(() => speak(text)); return; }
+      if (st === "no") { noHindiVoiceNotice(); speaking = false; maybeListen(); return; }
+    }
     stopListen();
     speechSynthesis.cancel();
     const id = ++speakId;
@@ -353,11 +377,26 @@
     return `<div class="card ok">
       <div class="ctitle">${esc(tx(s.name))} <span class="tag">${s.level === "state" ? L("State", "राज्य") : L("Central", "केंद्र")}</span><span class="pill-ok">${L("Eligible", "पात्र")}</span></div>
       <div class="benefit">🎁 ${esc(tx(s.benefit))}</div>
+      <div class="help">💡 <b>${L("How it helps you", "आपको कैसे मदद करेगी")}:</b> ${esc(helpFor(s, profile, lang))}</div>
       <div class="sec">✅ ${L("Why you qualify", "आप क्यों पात्र हैं")}</div>${li(r.pass.map(tx))}
       ${r.note ? `<div class="note">⚠ ${L("Also check:", "यह भी देखें:")} ${esc(tx(r.note))}</div>` : ""}
       <div class="sec">📄 ${L("Documents needed", "आवश्यक दस्तावेज़")}</div>${li(s.docs.map(d => DOCS[d][lang === "hi" ? 1 : 0]))}
       <a class="apply" href="${s.link}" target="_blank" rel="noopener">${L("Official link / Apply", "आधिकारिक लिंक / आवेदन")} ↗</a>
       ${srcLine(s)}
+    </div>`;
+  }
+  /* schemes that were open before but are closed now, filtered by the same criteria */
+  const matchClosed = p => CLOSED.map(c => ({ c, r: evaluate({ id: c.id, crit: c.crit }, p) })).filter(x => x.r.ok);
+  function closedCard(c, r) {
+    const alts = (c.alt || []).map(id => SCHEMES.find(s => s.id === id)).filter(s => s && evaluate(s, profile).ok);
+    return `<div class="card closed">
+      <div class="ctitle">${esc(tx(c.name))} <span class="pill-closed">${L("Closed", "बंद")}</span></div>
+      <div class="benefit">🕘 ${L("It offered", "यह देती थी")}: ${esc(tx(c.offered))}</div>
+      <div class="when">🔒 <b>${esc(tx(c.closed))}</b> — ${esc(tx(c.why))}</div>
+      ${r.note ? `<div class="note">⚠ ${esc(tx(r.note))}</div>` : ""}
+      ${alts.length ? `<div class="sec">➡ ${L("Open now and matching your profile", "अभी खुली और आपकी प्रोफ़ाइल से मेल खाती")}: ${alts.map(s => esc(tx(s.name))).join(", ")}</div>` : ""}
+      ${c.alsoSee ? `<div class="sec">ℹ ${esc(tx(c.alsoSee.title))} <a href="${c.alsoSee.url}" target="_blank" rel="noopener">${L("details", "विवरण")} ↗</a></div>` : ""}
+      <div class="src ver">${L("Source", "स्रोत")}: <a href="${c.source.url}" target="_blank" rel="noopener">${esc(c.source.name)} ↗</a></div>
     </div>`;
   }
   function notCard(s, r) {
@@ -373,13 +412,16 @@
     bot(L(`Thanks! Based on your details (age ${p.age}, ${st[1]}, ${OCC[p.occ].en}, income ${money(p.income)}, ${CATS[p.cat].en}), you appear eligible for ${el.length} scheme(s).`,
           `धन्यवाद! आपकी जानकारी (आयु ${p.age}, ${st[2]}, ${OCC[p.occ].hi}, आय ${money(p.income)}, ${CATS[p.cat].hi}) के अनुसार आप ${el.length} योजना(ओं) के लिए पात्र प्रतीत होते हैं।`));
     if (el.length) bubble(`<div class="cards">${el.map(x => eligibleCard(x.s, x.r)).join("")}</div>`, "bot wide", "");
+    const cl = matchClosed(p);
+    if (cl.length) bubble(`<div class="sec big">🔒 ${L("Closed schemes that matched your criteria (they were open before)", "आपके मानदंड से मेल खाने वाली बंद योजनाएँ (पहले खुली थीं)")}</div>
+        <div class="cards">${cl.map(x => closedCard(x.c, x.r)).join("")}</div>`, "bot wide", "");
     if (no.length) {
       bubble(`<div class="sec big">${L("Schemes you don't qualify for (and why)", "जिन योजनाओं के लिए आप पात्र नहीं हैं (और क्यों)")}</div>
         <div class="cards">${no.map(x => notCard(x.s, x.r)).join("")}</div>`, "bot wide", "");
     }
     bot(L("⚠ Eligibility is indicative, based on public guidelines. Please confirm on the official portal before applying. Type a scheme name to see why you do or don't qualify, or press Start over.",
           "⚠ पात्रता सार्वजनिक दिशानिर्देशों पर आधारित एक संकेत है। आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें। किसी योजना का नाम लिखें, या फिर से शुरू करें।"));
-    setChips([{ l: L("↻ Start over", "↻ फिर से शुरू करें"), v: "__restart" }]);
+    setChips([{ l: L("↻ Start over", "↻ फिर से शुरू करें"), v: "__restart" }, { l: L("🤖 Daily scheme watch", "🤖 रोज़ की योजना निगरानी"), v: "__watch" }]);
     window.dispatchEvent(new CustomEvent("sahayak:results", { detail: { profile: { ...p }, ids: el.map(x => x.s.id) } }));
   }
 
@@ -470,6 +512,7 @@
   function handle(raw, label) {
     raw = String(raw).trim(); if (!raw) return;
     if (raw === "__restart") return start(true);
+    if (raw === "__watch") { window.dispatchEvent(new Event("sahayak:watch")); return; }
     me(label || raw); input.value = "";
     if (!done && aiOn && looksLikeQuestion(raw)) { askAI(raw).then(() => { if (!done) ask(); }); return; }
     if (done) {

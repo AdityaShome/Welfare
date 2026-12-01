@@ -8,6 +8,7 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.15.0"
+    "@anthropic-ai/sdk": "^1.15.0",
+    "playwright-core": "^1.65.1"
   }
 }

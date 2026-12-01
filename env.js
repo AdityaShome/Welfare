@@ -11,3 +11,6 @@ const fs = require("fs"), path = require("path");
     if (process.env[m[1]] === undefined) process.env[m[1]] = v;
   }
 })();
+
+// Is a Claude key (Anthropic or OpenRouter) available?
+module.exports = { hasKey: () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.OPENROUTER_API_KEY || process.env.SAHAYAK_AI === "1") };

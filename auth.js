@@ -108,4 +108,16 @@ function deleteAccount(u, password) {
   save(); return { ok: true };
 }
 
-module.exports = { register, login, userFromToken, logout, updateProfile, addHistory, clearHistory, deleteAccount, publicUser, cleanProfile };
+// ---- Scheme Watch (daily agent) state lives on the user; a shared cache avoids re-scraping the same query ----
+const freshWatch = () => ({ enabled: false, status: "idle", lastRun: 0, error: "", summary: null, items: [], seen: [], profileKey: "" });
+const getWatch = u => ({ ...freshWatch(), ...(u.watch || {}) });
+function setWatch(u, w) { u.watch = w; save(); }
+const allUsers = () => Object.values(store.users);
+function cacheGet(key, maxAgeMs) { const c = (store.cache || {})[key]; return c && Date.now() - c.t < maxAgeMs ? c.value : null; }
+function cacheSet(key, value) {
+  store.cache = store.cache || {};
+  const keys = Object.keys(store.cache); if (keys.length > 200) delete store.cache[keys[0]];
+  store.cache[key] = { t: Date.now(), value }; save();
+}
+
+module.exports = { getWatch, setWatch, allUsers, cacheGet, cacheSet, register, login, userFromToken, logout, updateProfile, addHistory, clearHistory, deleteAccount, publicUser, cleanProfile };

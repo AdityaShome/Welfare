@@ -4,7 +4,7 @@ require("./env");   // load .env (git-ignored) before reading credentials
 const http = require("http"), fs = require("fs"), path = require("path");
 const PORT = process.env.PORT || 5173, ROOT = __dirname;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
-const PUBLIC = new Set(["index.html", "style.css", "app.js", "ui.js", "schemes.js", "verified.js"]);   // only these are served
+const PUBLIC = new Set(["index.html", "style.css", "app.js", "ui.js", "schemes.js", "verified.js", "closed.js", "help.js"]);   // only these are served
 
 const hasKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.OPENROUTER_API_KEY || process.env.SAHAYAK_AI === "1");
 
@@ -48,6 +48,7 @@ async function handleAsk(req, res) {
 
 /* ---------- accounts (see auth.js) ---------- */
 const auth = require("./auth");
+const watch = require("./watch");
 const MAXAGE = 7 * 24 * 3600;
 const setCookie = t => ({ "Set-Cookie": `sid=${t}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${MAXAGE}` });
 const clearCookie = { "Set-Cookie": "sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" };
@@ -90,6 +91,14 @@ async function handleAccount(req, res, url) {
     if (url === "/api/profile" && m === "PUT") return json(res, 200, { user: auth.updateProfile(user, { name: body.name, profile: body.profile }) });
     if (url === "/api/history" && m === "POST") return json(res, 200, { user: auth.addHistory(user, body.entry) });
     if (url === "/api/history" && m === "DELETE") return json(res, 200, { user: auth.clearHistory(user) });
+    // daily Scheme Watch agent
+    if (url === "/api/watch" && m === "GET") return json(res, 200, { watch: watch.status(user) });
+    if (url === "/api/watch" && m === "PUT") return json(res, 200, { watch: watch.setEnabled(user, body.enabled === true) });
+    if (url === "/api/watch/run" && m === "POST") {
+      const r = watch.start(user);
+      if (r.error) return json(res, r.error === "too_soon" || r.error === "busy" ? 429 : 400, { error: r.error, watch: watch.status(user) });
+      return json(res, 202, { watch: watch.status(user) });
+    }
     if (url === "/api/account" && m === "DELETE") {
       const r = auth.deleteAccount(user, body.password);
       return r.error ? json(res, STATUS[r.error] || 400, { error: r.error }) : json(res, 200, { ok: true }, clearCookie);
@@ -117,6 +126,10 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, "127.0.0.1", () => {
     console.log("Sarkari Sahayak running at http://localhost:" + PORT);
+    watch.recover();                                                              // a crash can't leave a run 'running'
+    setTimeout(() => watch.tick().catch(e => console.error("watch tick:", e.message)), 20000).unref();
+    setInterval(() => watch.tick().catch(e => console.error("watch tick:", e.message)), 30 * 60 * 1000).unref();   // daily agent for opted-in users
+    console.log("Scheme Watch scheduler: on (checks every 30 min; each opted-in user runs at most once a day)");
     console.log(hasKey() ? "Q&A assistant: ON (model " + require("./ai").model() + ")" : "Q&A assistant: OFF (set ANTHROPIC_API_KEY or OPENROUTER_API_KEY to enable)");
   });
 }

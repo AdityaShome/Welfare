@@ -167,6 +167,9 @@
   };
   const errText = c => { const e = ERR[c] || (/^invalid_/.test(c || "") ? ["Please check the values you entered.", "कृपया दर्ज मान जाँचें।"] : ["Something went wrong. Please try again.", "कुछ गड़बड़ हुई। कृपया फिर कोशिश करें।"]); return L(e[0], e[1]); };
   const NOSERVER = () => L("Can't reach the server. Run  node serve.js  and open http://localhost:5173.", "सर्वर तक नहीं पहुँच पाया। node serve.js चलाकर http://localhost:5173 खोलें।");
+  const STALE = () => L("The app server is out of date. Stop it (Ctrl+C in its window), run  node serve.js  again, then reload this page.", "ऐप सर्वर पुराना है। उसे बंद करें (उसकी विंडो में Ctrl+C), फिर  node serve.js  दोबारा चलाएँ और यह पेज रीलोड करें।");
+  // one place that turns a failed API reply into a helpful sentence
+  const failText = r => (r.status === 0 ? NOSERVER() : (r.status === 404 || r.status === 405) ? STALE() : errText(r.data.error));
   function toast(en, hi) { const t = $("#toast"); t.textContent = L(en, hi); t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3500); }
 
   /* login / register modal */
@@ -193,7 +196,7 @@
     if (mode === "register") body.name = $("#authName").value;
     const r = await api(mode === "login" ? "/api/login" : "/api/register", "POST", body);
     btn.disabled = false;
-    if (!r.ok) { $("#authErr").textContent = r.status === 0 ? NOSERVER() : errText(r.data.error); return; }
+    if (!r.ok) { $("#authErr").textContent = failText(r); return; }
     setUser(r.data.user); closeAuth();
     toast("Welcome, " + r.data.user.name + "!", "स्वागत है, " + r.data.user.name + "!");
     // carry a guest's local history over to the new account (once)
@@ -218,7 +221,7 @@
   $("#ddLogout").onclick = async () => { await api("/api/logout", "POST", {}); setUser(null); toast("Logged out.", "लॉगआउट हो गया।"); };
   $("#useProfile").onclick = () => { if (user && user.profile) window.sahayak.useProfile(user.profile); };
 
-  function setUser(u) { user = u; renderAuthUI(); renderProfile(); renderHistory(); }
+  function setUser(u) { user = u; renderAuthUI(); renderProfile(); renderHistory(); if (user) refreshWatch(); else { watchState = null; clearTimeout(watchTimer); } }
 
   /* profile section */
   const opt = (v, label, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(label)}</option>`;
@@ -251,6 +254,7 @@
         </div>
         <p class="fine">${L("Your answers are saved here automatically after each search. Income and category are sensitive: they stay on the server you run.", "हर खोज के बाद आपके जवाब यहाँ अपने आप सेव होते हैं। आय और श्रेणी संवेदनशील जानकारी हैं: ये केवल आपके चलाए सर्वर पर रहती हैं।")}</p>
       </form>
+      <div class="panel watch" id="watchPanel"></div>
       <div class="panel danger">
         <h3>${L("Delete account", "खाता हटाएँ")}</h3>
         <p class="fine">${L("Permanently removes your account, saved profile and history. Enter your password to confirm.", "आपका खाता, प्रोफ़ाइल और इतिहास स्थायी रूप से हट जाएगा। पुष्टि के लिए पासवर्ड लिखें।")}</p>
@@ -258,6 +262,7 @@
         <p class="err" id="pDelErr" role="alert"></p>
       </div>`;
 
+    drawWatch();                                                                // the form was just rebuilt: refill the watch panel from its saved state
     const read = () => {                                                        // form -> profile (only filled fields)
       const o = {}, v = id => $(id).value;
       if (v("#pAge") !== "") o.age = Number(v("#pAge")); if (v("#pGender")) o.gender = v("#pGender"); if (v("#pState")) o.state = v("#pState");
@@ -267,7 +272,7 @@
     $("#pForm").addEventListener("submit", async e => {
       e.preventDefault(); $("#pErr").textContent = "";
       const r = await api("/api/profile", "PUT", { name: $("#pName").value, profile: read() });
-      if (!r.ok) { $("#pErr").textContent = r.status === 0 ? NOSERVER() : errText(r.data.error); return; }
+      if (!r.ok) { $("#pErr").textContent = failText(r); return; }
       setUser(r.data.user); toast("Profile saved.", "प्रोफ़ाइल सेव हो गई।");
     });
     $("#pFind").onclick = () => {
@@ -279,7 +284,7 @@
     $("#pDelete").onclick = async () => {
       if (!confirm(L("Delete your account permanently?", "क्या आप अपना खाता स्थायी रूप से हटाना चाहते हैं?"))) return;
       const r = await api("/api/account", "DELETE", { password: $("#pDelPw").value });
-      if (!r.ok) { $("#pDelErr").textContent = r.status === 0 ? NOSERVER() : errText(r.data.error); return; }
+      if (!r.ok) { $("#pDelErr").textContent = failText(r); return; }
       setUser(null); toast("Account deleted.", "खाता हटा दिया गया।");
     };
   }
@@ -311,6 +316,72 @@
   $("#histClear").onclick = async () => {
     if (user) { const r = await api("/api/history", "DELETE"); if (r.ok) setUser(r.data.user); } else { localStorage.removeItem(KEY); renderHistory(); }
   };
+
+  /* ---------- Daily Scheme Watch (the opt-in agent) ---------- */
+  let watchState = null, watchTimer = null;
+  const when = t => (t ? new Date(t).toLocaleString() : "—");
+  const safeUrl = u => (/^https:\/\/www\.myscheme\.gov\.in\//.test(u) ? u : "#");
+  async function refreshWatch() {
+    clearTimeout(watchTimer);
+    if (!user) { watchState = null; return; }
+    const r = await api("/api/watch");
+    if (!r.ok) return;
+    watchState = r.data.watch; drawWatch();
+    if (watchState.status === "running") watchTimer = setTimeout(refreshWatch, 3000);       // poll while the agent works
+  }
+  const WERR = {
+    browser_unavailable: ["The agent needs Microsoft Edge or Chrome installed on the computer that runs the server.", "एजेंट के लिए सर्वर चलाने वाले कंप्यूटर पर Microsoft Edge या Chrome चाहिए।"],
+    scrape_failed: ["Couldn't read the scheme site just now. It will try again later.", "अभी योजना साइट नहीं पढ़ पाया। यह बाद में फिर कोशिश करेगा।"],
+    interrupted: ["The last run was interrupted. It will run again.", "पिछला रन बीच में रुक गया। यह फिर चलेगा।"]
+  };
+  function watchCard(it, lastRun) {
+    const lg = lang(), closed = it.status === "closed";
+    const badge = closed ? '<span class="pill-closed">' + L("Closed", "बंद") + "</span>" : it.eligibility === "likely" ? '<span class="pill-ok">' + L("Likely eligible", "संभावित पात्र") + "</span>" : '<span class="tag">' + L("Check eligibility", "पात्रता जाँचें") + "</span>";
+    return '<div class="card ' + (closed ? "closed" : "ok") + '">' +
+      '<div class="ctitle"><a href="' + safeUrl(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + " ↗</a> " + badge + (it.runAt === lastRun && lastRun ? '<span class="tag newtag">' + L("NEW", "नया") + "</span>" : "") + "</div>" +
+      (it.benefit ? '<div class="benefit">🎁 ' + esc(it.benefit) + "</div>" : "") +
+      (it.why && (it.why[lg] || it.why.en) ? '<div class="help">💡 <b>' + L("How it helps you", "आपको कैसे मदद करेगी") + ":</b> " + esc(it.why[lg] || it.why.en) + "</div>" : "") +
+      (closed && it.closedNote ? '<div class="when">🔒 ' + esc(it.closedNote) + "</div>" : "") +
+      (it.reasons && it.reasons.length ? "<ul>" + it.reasons.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") +
+      (it.deadline && !closed ? '<div class="sec">⏰ ' + L("Deadline", "अंतिम तिथि") + ": " + esc(it.deadline) + "</div>" : "") +
+      '<div class="src ver">' + L("Source", "स्रोत") + ': <a href="' + safeUrl(it.url) + '" target="_blank" rel="noopener">myScheme ↗</a> · ' + L("AI summary of the page — confirm on the official site.", "पेज का AI सारांश — आधिकारिक साइट पर पुष्टि करें।") + "</div></div>";
+  }
+  function drawWatch() {
+    const el = $("#watchPanel"); if (!el || !watchState) return;
+    const w = watchState, open = (w.items || []).filter(i => i.status !== "closed"), closed = (w.items || []).filter(i => i.status === "closed");
+    const sum = w.summary;
+    let line;
+    if (w.running || w.status === "running") line = "⏳ " + L("Searching and reading schemes… this takes about a minute.", "योजनाएँ खोजी और पढ़ी जा रही हैं… लगभग एक मिनट लगेगा।");
+    else if (w.status === "error") line = "⚠ " + (WERR[w.error] ? L(WERR[w.error][0], WERR[w.error][1]) : L("The last run failed.", "पिछला रन विफल रहा।"));
+    else if (w.lastRun) line = L("Last run: ", "पिछला रन: ") + when(w.lastRun) + (sum ? " · " + L("searched " + sum.queries + " topics, checked " + sum.analysed + " new scheme(s), kept " + sum.added, sum.queries + " विषय खोजे, " + sum.analysed + " नई योजना(एँ) जाँचीं, " + sum.added + " रखीं") : "") + (w.enabled ? " · " + L("next run after ", "अगला रन ") + when(w.nextRunAt) : "");
+    else line = L("It has not run yet.", "यह अभी तक नहीं चला।");
+    const why = !w.profileComplete ? L("Save a complete profile above first.", "पहले ऊपर पूरी प्रोफ़ाइल सेव करें।") : !w.canRunNow && !w.running ? L("Once a day: next run after ", "दिन में एक बार: अगला रन ") + when(w.nextRunAt) : "";
+    el.innerHTML = '<h3>🤖 ' + L("Daily Scheme Watch", "रोज़ की योजना निगरानी") + "</h3>" +
+      "<p class='fine' style='margin-top:0'>" + L("An AI agent that, at most once a day, looks for new government schemes matching your saved criteria, tells you why each could help you, and flags ones that are already closed. It runs only if you turn it on.", "एक AI एजेंट जो दिन में अधिकतम एक बार आपके सेव किए मानदंड से मेल खाती नई सरकारी योजनाएँ खोजता है, बताता है कि हर एक आपको कैसे मदद करेगी, और पहले से बंद योजनाओं को चिह्नित करता है। यह तभी चलता है जब आप इसे चालू करें।") + "</p>" +
+      '<div class="row"><label class="switch"><input type="checkbox" id="wOn"' + (w.enabled ? " checked" : "") + "> " + L("Run it once a day for me", "मेरे लिए रोज़ एक बार चलाएँ") + "</label>" +
+      '<button type="button" class="primary" id="wRun"' + (w.canRunNow ? "" : " disabled") + ">" + L("Run now", "अभी चलाएँ") + "</button></div>" +
+      (why ? '<p class="fine">' + esc(why) + "</p>" : "") +
+      '<p class="wstat" role="status">' + line + "</p><p class=\"err\" id=\"wErr\" role=\"alert\"></p>" +
+      (open.length ? '<h4 class="whead">✨ ' + L("New for you", "आपके लिए नई") + "</h4><div class=\"cards\">" + open.map(i => watchCard(i, w.lastRun)).join("") + "</div>" : "") +
+      (closed.length ? '<h4 class="whead">🔒 ' + L("Closed — they were open before", "बंद — पहले खुली थीं") + "</h4><div class=\"cards\">" + closed.map(i => watchCard(i, w.lastRun)).join("") + "</div>" : "") +
+      (!open.length && !closed.length && w.lastRun && w.status !== "running" ? '<p class="empty">' + L("Nothing new matched your criteria this time. It keeps looking each day.", "इस बार आपके मानदंड से कुछ नया नहीं मिला। यह हर दिन देखता रहेगा।") + "</p>" : "") +
+      '<p class="fine">' + L("Privacy: it searches the public myScheme site using keywords from your criteria. When an AI key is set, the scheme text and your criteria are sent to the AI service to judge it.", "गोपनीयता: यह आपके मानदंड के कीवर्ड से सार्वजनिक myScheme साइट खोजता है। AI कुंजी सेट होने पर योजना का पाठ और आपके मानदंड इसे परखने के लिए AI सेवा को भेजे जाते हैं।") + "</p>";
+    $("#wOn").onchange = async e => { const r = await api("/api/watch", "PUT", { enabled: e.target.checked }); if (r.ok) { watchState = r.data.watch; drawWatch(); toast(e.target.checked ? "Daily watch is on." : "Daily watch is off.", e.target.checked ? "रोज़ की निगरानी चालू।" : "रोज़ की निगरानी बंद।"); } };
+    $("#wRun").onclick = async () => {
+      $("#wErr").textContent = "";
+      const r = await api("/api/watch/run", "POST", {});
+      if (r.data.watch) watchState = r.data.watch;
+      if (r.status === 429) $("#wErr").textContent = r.data.error === "busy" ? L("Another run is in progress. Try again in a minute.", "एक और रन जारी है। एक मिनट बाद फिर कोशिश करें।") : L("It runs once a day. Next run after ", "यह दिन में एक बार चलता है। अगला रन ") + when(watchState && watchState.nextRunAt);
+      else if (!r.ok) $("#wErr").textContent = r.status === 0 ? NOSERVER() : r.data.error === "profile_incomplete" ? L("Save a complete profile first.", "पहले पूरी प्रोफ़ाइल सेव करें।") : failText(r);
+      drawWatch(); if (r.ok) { clearTimeout(watchTimer); watchTimer = setTimeout(refreshWatch, 1500); }
+    };
+  }
+  // the chat's "Daily scheme watch" chip
+  addEventListener("sahayak:watch", () => {
+    if (!authOK) { toast("Accounts need the app server (node serve.js).", "खातों के लिए ऐप सर्वर (node serve.js) चाहिए।"); return; }
+    if (!user) { toast("Log in to use the daily scheme watch.", "रोज़ की योजना निगरानी के लिए लॉगिन करें।"); openAuth("login"); return; }
+    location.hash = "#profile"; setTimeout(() => { const p = $("#watchPanel"); if (p) p.scrollIntoView({ behavior: "smooth", block: "start" }); }, 350);
+  });
 
   // who am I? (also tells us whether the app server is there at all)
   api("/api/me").then(r => { if (r.status === 0) { authOK = false; renderAuthUI(); renderProfile(); } else setUser(r.data.user || null); });
