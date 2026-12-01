@@ -1,4 +1,4 @@
-/* Dashboard UI: navigation scroll-spy, step progress, scheme browser, history, stats. */
+/* Dashboard UI: panel switching, togglable sidebar, step progress, scheme browser, history, stats. */
 (() => {
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const lang = () => document.documentElement.lang === "hi" ? "hi" : "en";
@@ -6,6 +6,74 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   let lastStep = { profile: {}, stepIdx: 0, total: 7, done: false };
+  const PANELS = new Set(["home", "schemes", "history", "about"]);
+  let activePanel = "home";
+
+  /* ---------- panel switching ---------- */
+  function showPanel(id, focusInput = false) {
+    if (!PANELS.has(id)) id = "home";
+    activePanel = id;
+    $$(".panels > section.sec").forEach(s => s.classList.toggle("active", s.id === id));
+    $$("nav a[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === id));
+    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+    scrollTo({ top: 0, behavior: "instant" });
+    closeMobileDrawer();
+    if (id === "home" && focusInput) setTimeout(() => $("#input")?.focus(), 80);
+  }
+
+  $$("nav a[data-nav]").forEach(a => a.addEventListener("click", e => {
+    e.preventDefault();
+    showPanel(a.dataset.nav, a.dataset.nav === "home");
+  }));
+
+  $$("[data-jump]").forEach(el => el.addEventListener("click", e => {
+    e.preventDefault();
+    const target = el.dataset.jump;
+    showPanel(target, target === "home");
+  }));
+
+  addEventListener("hashchange", () => {
+    const id = location.hash.replace(/^#/, "");
+    if (PANELS.has(id) && id !== activePanel) showPanel(id);
+  });
+
+  /* ---------- togglable sidebar ---------- */
+  const sideToggle = $("#sideToggle"), sideClose = $("#sideClose"), sideBackdrop = $("#sideBackdrop");
+  const isMobile = () => window.innerWidth <= 860;
+
+  function closeMobileDrawer() {
+    document.body.classList.remove("side-open");
+    if (isMobile()) sideToggle?.setAttribute("aria-expanded", "false");
+  }
+
+  function syncToggleAria() {
+    if (!sideToggle) return;
+    const open = isMobile()
+      ? document.body.classList.contains("side-open")
+      : !document.body.classList.contains("side-collapsed");
+    sideToggle.setAttribute("aria-expanded", String(open));
+  }
+
+  sideToggle?.addEventListener("click", () => {
+    if (isMobile()) {
+      document.body.classList.toggle("side-open");
+    } else {
+      document.body.classList.toggle("side-collapsed");
+    }
+    syncToggleAria();
+  });
+  sideClose?.addEventListener("click", () => { closeMobileDrawer(); syncToggleAria(); });
+  sideBackdrop?.addEventListener("click", () => { closeMobileDrawer(); syncToggleAria(); });
+  addEventListener("keydown", e => {
+    if (e.key === "Escape" && document.body.classList.contains("side-open")) {
+      closeMobileDrawer();
+      syncToggleAria();
+    }
+  });
+  addEventListener("resize", () => {
+    if (!isMobile()) document.body.classList.remove("side-open");
+    syncToggleAria();
+  });
 
   /* ---------- static labels (data-en / data-hi) ---------- */
   function applyLabels() {
@@ -31,39 +99,10 @@
     $("#spokes").innerHTML = s;
   })();
 
-  /* ---------- scroll-spy active nav ---------- */
-  let ticking = false;
-  function onScroll() {
-    ticking = false;
-    const max = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-    const y = scrollY;
-    let cur = "home";
-    for (const s of $$(".main > section")) {
-      if (s.getBoundingClientRect().top < innerHeight * 0.4) cur = s.id;
-    }
-    if (max - y < 80) cur = "about";
-    $$("nav a").forEach(a => a.classList.toggle("on", a.dataset.nav === cur));
-  }
-  addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
-  addEventListener("resize", onScroll);
-
-  /* ---------- reveal animation ---------- */
-  const io = "IntersectionObserver" in window
-    ? new IntersectionObserver(es => es.forEach(e => {
-        if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-      }), { threshold: 0, rootMargin: "0px 0px -4% 0px" })
-    : null;
-  $$(".reveal").forEach(e => io ? io.observe(e) : e.classList.add("in"));
-
-  /* ---------- stats & quick start ---------- */
+  /* ---------- stats ---------- */
   $("#nstates").textContent = STATES.length;
   $("#nver").textContent = Object.keys(VERIFIED).length;
   $("#navSchemeCount").textContent = SCHEMES.length;
-
-  $("#startCheckBtn").onclick = () => {
-    $("#chatBox").scrollIntoView({ behavior: "smooth", block: "center" });
-    setTimeout(() => $("#input").focus(), 250);
-  };
 
   /* ---------- progress chips & step badge ---------- */
   const STEP_KEYS = ["age", "gender", "state", "occ", "income", "cat", "dis"];
@@ -94,24 +133,25 @@
 
   /* ---------- popular schemes ---------- */
   const POP = [
-    ["pmay", "🏠", "#fff7ed", "#ea580c"],
-    ["pmjay", "✚", "#ecfdf5", "#059669"],
-    ["pmkisan", "🌾", "#eff6ff", "#1d4ed8"]
+    ["pmay", '<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>'],
+    ["pmjay", '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>'],
+    ["pmkisan", '<svg viewBox="0 0 24 24"><path d="M12 22c4.97 0 9-4.03 9-9-4.97 0-9 4.03-9 9zM5.6 10.25c0 1.38 1.12 2.5 2.5 2.5.53 0 1.01-.16 1.42-.44l-.02.19c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5l-.02-.19c.4.28.89.44 1.42.44 1.38 0 2.5-1.12 2.5-2.5 0-1-.59-1.85-1.43-2.25.84-.4 1.43-1.25 1.43-2.25 0-1.38-1.12-2.5-2.5-2.5-.53 0-1.01.16-1.42.44l.02-.19C14.5 2.12 13.38 1 12 1S9.5 2.12 9.5 3.5l.02.19c-.4-.28-.89-.44-1.42-.44-1.38 0-2.5 1.12-2.5 2.5 0 1 .59 1.85 1.43 2.25-.84.4-1.43 1.25-1.43 2.25zM12 5.5c1.38 0 2.5 1.12 2.5 2.5s-1.12 2.5-2.5 2.5S9.5 9.38 9.5 8s1.12-2.5 2.5-2.5zM3 13c0 4.97 4.03 9 9 9 0-4.97-4.03-9-9-9z"/></svg>']
   ];
   function renderPopular() {
-    $("#popular").innerHTML = POP.map(([id, ic, bg, fg]) => {
+    $("#popular").innerHTML = POP.map(([id, svg]) => {
       const s = SCHEMES.find(x => x.id === id);
       if (!s) return "";
       return `<button type="button" class="pop" data-id="${id}">
-        <span class="ic" style="background:${bg};color:${fg}">${ic}</span>
+        <span class="ic">${svg}</span>
         <span><b>${esc(s.name[lang()].replace(/ \(.*\)$/, ""))}</b><small>${esc(s.benefit[lang()].slice(0, 38))}…</small></span>
         <span class="ar">→</span>
       </button>`;
     }).join("");
     $$(".pop").forEach(b => b.onclick = () => {
       filter = "all"; q.value = ""; query = "";
-      renderFilters(); renderSchemes(b.dataset.id);
-      location.hash = "#schemes";
+      renderFilters();
+      showPanel("schemes");
+      renderSchemes(b.dataset.id);
     });
   }
 
@@ -170,7 +210,7 @@
   q.addEventListener("input", () => {
     query = q.value.trim();
     renderSchemes();
-    if (query && scrollY < $("#schemes").offsetTop - 200) location.hash = "#schemes";
+    if (query && activePanel !== "schemes") showPanel("schemes");
   });
 
   /* ---------- history ---------- */
@@ -200,6 +240,9 @@
   }
   $("#histClear").onclick = () => { localStorage.removeItem(KEY); renderHistory(); };
 
+  /* ---------- init ---------- */
   applyLabels();
-  onScroll();
+  const initHash = location.hash.replace(/^#/, "");
+  showPanel(PANELS.has(initHash) ? initHash : "home");
+  syncToggleAria();
 })();

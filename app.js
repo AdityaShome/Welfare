@@ -291,18 +291,18 @@
   function eligibleCard(s, r) {
     return `<div class="card ok">
       <div class="ctitle">${esc(tx(s.name))} <span class="tag">${s.level === "state" ? L("State", "राज्य") : L("Central", "केंद्र")}</span><span class="pill-ok">${L("Eligible", "पात्र")}</span></div>
-      <div class="benefit">🎁 ${esc(tx(s.benefit))}</div>
-      <div class="sec">✅ ${L("Why you qualify", "आप क्यों पात्र हैं")}</div>${li(r.pass.map(tx))}
-      ${r.note ? `<div class="note">⚠ ${L("Also check:", "यह भी देखें:")} ${esc(tx(r.note))}</div>` : ""}
-      <div class="sec">📄 ${L("Documents needed", "आवश्यक दस्तावेज़")}</div>${li(s.docs.map(d => DOCS[d][lang === "hi" ? 1 : 0]))}
-      <a class="apply" href="${s.link}" target="_blank" rel="noopener">${L("Official link / Apply", "आधिकारिक लिंक / आवेदन")} ↗</a>
+      <div class="benefit">${esc(tx(s.benefit))}</div>
+      <div class="sec">${L("Why you qualify", "आप क्यों पात्र हैं")}</div>${li(r.pass.map(tx))}
+      ${r.note ? `<div class="note">${L("Note:", "ध्यान दें:")} ${esc(tx(r.note))}</div>` : ""}
+      <div class="sec">${L("Documents needed", "आवश्यक दस्तावेज़")}</div>${li(s.docs.map(d => DOCS[d][lang === "hi" ? 1 : 0]))}
+      <a class="apply" href="${s.link}" target="_blank" rel="noopener">${L("Official portal / Apply", "आधिकारिक पोर्टल / आवेदन")} ↗</a>
       ${srcLine(s)}
     </div>`;
   }
   function notCard(s, r) {
     return `<details class="card no"><summary>${esc(tx(s.name))} <span class="miss">${r.fail.length} ${L("reason(s)", "कारण")}</span></summary>
-      <div class="sec">❌ ${L("Why you're not eligible", "आप पात्र क्यों नहीं हैं")}</div>${li(r.fail.map(tx))}
-      <a class="apply sm" href="${s.link}" target="_blank" rel="noopener">${L("Official link", "आधिकारिक लिंक")} ↗</a></details>`;
+      <div class="sec">${L("Why you're not eligible", "आप पात्र क्यों नहीं हैं")}</div>${li(r.fail.map(tx))}
+      <a class="apply sm" href="${s.link}" target="_blank" rel="noopener">${L("Official portal", "आधिकारिक पोर्टल")} ↗</a></details>`;
   }
 
   function showResults() {
@@ -376,16 +376,20 @@
   function start(keepGreeting) {
     profile = {}; stepIdx = 0; done = false; msgs.innerHTML = ""; setChips([]);
     window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: {}, stepIdx: 0, total: STEPS.length, done: false } }));
-    bot(L("Namaste! 🙏 I'll help you find government welfare schemes you may be eligible for. I'll ask a few quick questions. You can type, tap an option, or use the mic.",
-          "नमस्ते! 🙏 मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद करूँगा जिनके लिए आप पात्र हो सकते हैं। कुछ छोटे प्रश्न पूछूँगा। आप लिख सकते हैं, विकल्प चुन सकते हैं या माइक उपयोग कर सकते हैं।"));
+    bot(L("Namaste. I can help you find government welfare schemes you may be eligible for. Answer a few short questions by typing, selecting an option, or using the microphone.",
+          "नमस्ते। मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद कर सकता हूँ जिनके लिए आप पात्र हो सकते हैं। टाइप करके, विकल्प चुनकर या माइक का उपयोग करके कुछ छोटे प्रश्नों के उत्तर दें।"));
     ask();
   }
 
   /* ---------- wiring ---------- */
+  const TTS_ON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>';
+  const TTS_OFF_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>';
   function applyLangUI() {
     document.documentElement.lang = lang;
     langBtn.textContent = lang === "en" ? "हिन्दी" : "English";
-    ttsBtn.textContent = speakOn ? "🔊" : "🔇";
+    ttsBtn.innerHTML = speakOn ? TTS_ON_SVG : TTS_OFF_SVG;
+    ttsBtn.classList.toggle("muted", !speakOn);
+    ttsBtn.setAttribute("aria-pressed", String(speakOn));
     window.dispatchEvent(new Event("sahayak:lang"));
   }
   form.addEventListener("submit", e => { e.preventDefault(); handle(input.value); });

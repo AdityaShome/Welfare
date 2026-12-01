@@ -7,13 +7,13 @@
 <title>Sarkari Sahayak – Welfare Scheme Finder</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="bg" aria-hidden="true"></div>
+<div id="sideBackdrop" class="side-backdrop" aria-hidden="true"></div>
 
-<aside class="side">
+<aside class="side" id="sidebar" aria-label="Navigation sidebar">
   <div class="brand">
     <div class="brand-mark">
       <svg class="chakra" viewBox="0 0 64 64" aria-hidden="true">
@@ -24,14 +24,15 @@
     </div>
     <div class="brand-copy">
       <h2>Sarkari Sahayak</h2>
-      <p data-en="Find. Apply. Benefit." data-hi="खोजें। आवेदन करें। लाभ पाएँ।">Find. Apply. Benefit.</p>
+      <p data-en="Welfare Scheme Finder" data-hi="कल्याण योजना खोजक">Welfare Scheme Finder</p>
     </div>
+    <button type="button" id="sideClose" class="side-close" aria-label="Close navigation">✕</button>
   </div>
 
   <nav aria-label="Primary navigation">
     <a href="#home" data-nav="home" class="on">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
-      <span data-en="Home" data-hi="होम">Home</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2zm3 6v2h10v-2H7zm0 4v2h7v-2H7z"/></svg>
+      <span data-en="Chat" data-hi="चैट">Chat</span>
     </a>
     <a href="#schemes" data-nav="schemes">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></svg>
@@ -51,21 +52,23 @@
 
   <div class="side-foot">
     <div class="trust-card">
-      <div class="trust-dot"></div>
-      <div>
-        <strong data-en="100% Private" data-hi="100% निजी">100% Private</strong>
-        <p data-en="Runs locally in your browser. No personal data is stored on any server." data-hi="आपके ब्राउज़र में चलता है। कोई व्यक्तिगत डेटा सर्वर पर नहीं जाता।">Runs locally in your browser. No personal data is stored on any server.</p>
-      </div>
+      <strong data-en="Local &amp; Private" data-hi="स्थानीय और निजी">Local &amp; Private</strong>
+      <p data-en="All checks run in your browser. No personal data is sent to any server." data-hi="सभी जाँच आपके ब्राउज़र में चलती हैं। कोई निजी डेटा सर्वर पर नहीं जाता।">All checks run in your browser. No personal data is sent to any server.</p>
     </div>
   </div>
 </aside>
 
 <div class="main">
   <header class="top">
+    <button type="button" id="sideToggle" class="icon-btn" aria-label="Toggle navigation panel" aria-expanded="true" title="Toggle navigation">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v2H3V5zm0 6h18v2H3v-2zm0 6h18v2H3v-2z"/></svg>
+    </button>
+
     <label class="search">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.65 13.38l4.74 4.73 1.41-1.41-4.73-4.74A7.5 7.5 0 0 0 10.5 3zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z"/></svg>
       <input id="q" type="search" placeholder="Search schemes by name, benefit or keyword…" data-ph-en="Search schemes by name, benefit or keyword…" data-ph-hi="नाम, लाभ या कीवर्ड से योजनाएँ खोजें…" autocomplete="off">
     </label>
+
     <div class="top-actions">
       <div class="seg" role="group" aria-label="Language">
         <button id="langEn" type="button" class="on">English</button>
@@ -75,145 +78,133 @@
     </div>
   </header>
 
-  <section id="home" class="sec">
-    <div class="hero reveal" id="hero">
-      <div class="hero-accent" aria-hidden="true"></div>
-      <div class="hero-text">
-        <span class="hero-pill" data-en="Central & State Welfare Directory" data-hi="केंद्र और राज्य कल्याण योजना निर्देशिका">Central & State Welfare Directory</span>
-        <h1><span data-en="Your Personal" data-hi="आपका अपना">Your Personal</span> <em data-en="Welfare Scheme" data-hi="कल्याण योजना">Welfare Scheme</em> <span data-en="Finder" data-hi="खोजक">Finder</span></h1>
-        <p data-en="Answer 7 quick questions to check your eligibility, see required documents, and get official application links." data-hi="7 छोटे प्रश्नों के उत्तर देकर अपनी पात्रता जाँचें, आवश्यक दस्तावेज़ देखें और आधिकारिक आवेदन लिंक पाएँ।">Answer 7 quick questions to check your eligibility, see required documents, and get official application links.</p>
-        <div class="hero-cta">
-          <button type="button" id="startCheckBtn" class="btn-primary" data-en="Start Eligibility Check" data-hi="पात्रता जाँच शुरू करें">Start Eligibility Check</button>
-          <a href="#schemes" class="btn-secondary" data-en="Browse All Schemes" data-hi="सभी योजनाएँ देखें">Browse All Schemes</a>
-        </div>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <svg viewBox="0 0 320 220" fill="none">
-          <rect x="24" y="24" width="272" height="172" rx="20" fill="#ffffff" stroke="#dbeafe" stroke-width="2"/>
-          <rect x="44" y="46" width="112" height="14" rx="7" fill="#dbeafe"/>
-          <rect x="44" y="72" width="160" height="10" rx="5" fill="#f1f5f9"/>
-          <rect x="44" y="90" width="132" height="10" rx="5" fill="#f1f5f9"/>
-          <rect x="44" y="120" width="232" height="54" rx="12" fill="#f8fafc" stroke="#e2e8f0"/>
-          <circle cx="70" cy="147" r="14" fill="#ecfdf5" stroke="#10b981" stroke-width="2"/>
-          <path d="M64 147l4 4 8-8" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <rect x="96" y="137" width="110" height="8" rx="4" fill="#cbd5e1"/>
-          <rect x="96" y="151" width="76" height="7" rx="3.5" fill="#e2e8f0"/>
-          <rect x="226" y="136" width="36" height="22" rx="6" fill="#1d4ed8"/>
-          <circle cx="254" cy="64" r="24" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/>
-          <path d="M254 52v24M244 60h14a4 4 0 0 1 0 8h-14m6 0 9 8" stroke="#1d4ed8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </div>
-    </div>
-
-    <div class="grid">
-      <div class="chat reveal" id="chatBox">
-        <div class="chat-head">
-          <div class="chat-title">
-            <span class="chat-dot" aria-hidden="true"></span>
-            <div>
-              <strong data-en="Eligibility Assistant" data-hi="पात्रता सहायक">Eligibility Assistant</strong>
-              <small id="stepBadge">Step 1 of 7</small>
+  <div class="panels">
+    <!-- Panel 1: Chat Screen (Default landing panel) -->
+    <section id="home" class="sec active" aria-label="Eligibility Chat">
+      <div class="grid">
+        <div class="chat" id="chatBox">
+          <div class="chat-head">
+            <div class="chat-title">
+              <div>
+                <strong data-en="Eligibility Assistant" data-hi="पात्रता सहायक">Eligibility Assistant</strong>
+                <small id="stepBadge">Step 1 of 7</small>
+              </div>
+            </div>
+            <div class="chat-actions">
+              <button type="button" id="restartBtn" class="btn-ghost-sm" data-en="Restart" data-hi="फिर शुरू करें">Restart</button>
             </div>
           </div>
-          <button type="button" id="restartBtn" class="btn-ghost-sm" data-en="↻ Restart" data-hi="↻ फिर शुरू करें">↻ Restart</button>
+
+          <div class="prog" id="prog">
+            <span data-k="age"><b data-en="Age" data-hi="आयु">Age</b></span>
+            <span data-k="gender"><b data-en="Gender" data-hi="लिंग">Gender</b></span>
+            <span data-k="state"><b data-en="State" data-hi="राज्य">State</b></span>
+            <span data-k="occ"><b data-en="Occupation" data-hi="पेशा">Occupation</b></span>
+            <span data-k="income"><b data-en="Income" data-hi="आय">Income</b></span>
+            <span data-k="cat"><b data-en="Category" data-hi="श्रेणी">Category</b></span>
+            <span data-k="dis"><b data-en="Disability" data-hi="दिव्यांगता">Disability</b></span>
+          </div>
+
+          <div id="messages" aria-live="polite"></div>
+          <div id="chips" class="chips"></div>
+
+          <form id="form" autocomplete="off">
+            <div class="input-wrap">
+              <input id="input" type="text" placeholder="Type your answer…" list="statelist">
+              <button id="send" type="submit" aria-label="Send">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L16 12 3.39 13.87z"/></svg>
+              </button>
+            </div>
+            <button type="button" id="mic" class="round" title="Voice input" aria-label="Voice input">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+            </button>
+            <button type="button" id="tts" class="round" title="Voice output" aria-label="Voice output">🔊</button>
+          </form>
+          <datalist id="statelist"></datalist>
         </div>
 
-        <div class="prog" id="prog">
-          <span data-k="age"><b data-en="Age" data-hi="आयु">Age</b></span>
-          <span data-k="gender"><b data-en="Gender" data-hi="लिंग">Gender</b></span>
-          <span data-k="state"><b data-en="State" data-hi="राज्य">State</b></span>
-          <span data-k="occ"><b data-en="Occupation" data-hi="पेशा">Occupation</b></span>
-          <span data-k="income"><b data-en="Income" data-hi="आय">Income</b></span>
-          <span data-k="cat"><b data-en="Category" data-hi="श्रेणी">Category</b></span>
-          <span data-k="dis"><b data-en="Disability" data-hi="दिव्यांगता">Disability</b></span>
-        </div>
+        <aside class="right">
+          <div class="panel stats">
+            <h3><span data-en="Scheme Coverage" data-hi="योजना कवरेज">Scheme Coverage</span></h3>
+            <div class="statrow">
+              <div><strong><span id="count">0</span>+</strong><small data-en="Schemes" data-hi="योजनाएँ">Schemes</small></div>
+              <div><strong id="nstates">36</strong><small data-en="States & UTs" data-hi="राज्य व UT">States & UTs</small></div>
+              <div><strong id="nver">0</strong><small data-en="Verified" data-hi="सत्यापित">Verified</small></div>
+            </div>
+          </div>
 
-        <div id="messages" aria-live="polite"></div>
-        <div id="chips" class="chips"></div>
+          <div class="panel popular">
+            <div class="panel-head">
+              <h3 data-en="Popular Schemes" data-hi="लोकप्रिय योजनाएँ">Popular Schemes</h3>
+              <a href="#schemes" class="viewall" data-jump="schemes" data-en="View all →" data-hi="सभी देखें →">View all →</a>
+            </div>
+            <div id="popular"></div>
+          </div>
 
-        <form id="form" autocomplete="off">
-          <div class="input-wrap">
-            <input id="input" type="text" placeholder="Type your answer…" list="statelist">
-            <button id="send" type="submit" aria-label="Send">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L16 12 3.39 13.87z"/></svg>
+          <div class="panel help">
+            <div class="help-copy">
+              <h3 data-en="Voice Input" data-hi="वॉइस इनपुट">Voice Input</h3>
+              <p data-en="Answer questions hands-free in English or Hindi." data-hi="अंग्रेज़ी या हिन्दी में बोलकर उत्तर दें।">Answer questions hands-free in English or Hindi.</p>
+            </div>
+            <button type="button" id="helpMic" class="bigmic" aria-label="Voice input">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
             </button>
           </div>
-          <button type="button" id="mic" class="round" title="Voice input" aria-label="Voice input">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-          </button>
-          <button type="button" id="tts" class="round" title="Voice output" aria-label="Voice output">🔊</button>
-        </form>
-        <datalist id="statelist"></datalist>
+        </aside>
       </div>
+    </section>
 
-      <aside class="right">
-        <div class="panel stats reveal">
-          <h3><span data-en="Scheme Coverage" data-hi="योजना कवरेज">Scheme Coverage</span></h3>
-          <div class="statrow">
-            <div><strong><span id="count">0</span>+</strong><small data-en="Schemes" data-hi="योजनाएँ">Schemes</small></div>
-            <div><strong id="nstates">36</strong><small data-en="States & UTs" data-hi="राज्य व UT">States & UTs</small></div>
-            <div><strong id="nver">0</strong><small data-en="Verified" data-hi="सत्यापित">Verified</small></div>
-          </div>
+    <!-- Panel 2: All Welfare Schemes -->
+    <section id="schemes" class="sec" aria-label="All Welfare Schemes">
+      <div class="sec-head">
+        <div>
+          <h2 data-en="All Welfare Schemes" data-hi="सभी कल्याणकारी योजनाएँ">All Welfare Schemes</h2>
+          <p class="sec-sub" id="schemeCountText"></p>
         </div>
-
-        <div class="panel popular reveal">
-          <div class="panel-head">
-            <h3 data-en="Popular Schemes" data-hi="लोकप्रिय योजनाएँ">Popular Schemes</h3>
-            <a href="#schemes" class="viewall" data-en="View all →" data-hi="सभी देखें →">View all →</a>
-          </div>
-          <div id="popular"></div>
+        <div class="sec-controls">
+          <div class="filters" id="filters"></div>
+          <button type="button" class="btn-ghost-sm" data-jump="home" data-en="← Back to Chat" data-hi="← चैट पर वापस">← Back to Chat</button>
         </div>
+      </div>
+      <div class="scheme-grid" id="schemeGrid"></div>
+    </section>
 
-        <div class="panel help reveal">
-          <div class="help-copy">
-            <h3 data-en="Prefer Speaking?" data-hi="बोलकर पूछना चाहेंगे?">Prefer Speaking?</h3>
-            <p data-en="Use hands-free voice input in English or Hindi." data-hi="अंग्रेज़ी या हिन्दी में हैंड्स-फ़्री वॉइस इनपुट आज़माएँ।">Use hands-free voice input in English or Hindi.</p>
-          </div>
-          <button type="button" id="helpMic" class="bigmic" aria-label="Voice input">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
-          </button>
+    <!-- Panel 3: Recent Eligibility Checks -->
+    <section id="history" class="sec" aria-label="Recent Eligibility Checks">
+      <div class="sec-head">
+        <div>
+          <h2 data-en="Recent Eligibility Checks" data-hi="हाल की पात्रता जाँच">Recent Eligibility Checks</h2>
+          <p class="sec-sub" data-en="Saved locally on this device for quick reference." data-hi="त्वरित संदर्भ के लिए आपके डिवाइस पर स्थानीय रूप से सहेजा गया।">Saved locally on this device for quick reference.</p>
         </div>
-      </aside>
-    </div>
-  </section>
+        <div class="sec-controls">
+          <button type="button" id="histClear" class="ghost" data-en="Clear history" data-hi="इतिहास मिटाएँ">Clear history</button>
+          <button type="button" class="btn-ghost-sm" data-jump="home" data-en="← Back to Chat" data-hi="← चैट पर वापस">← Back to Chat</button>
+        </div>
+      </div>
+      <div id="histList" class="hist-grid"></div>
+    </section>
 
-  <section id="schemes" class="sec">
-    <div class="sec-head reveal">
-      <div>
-        <h2 data-en="All Welfare Schemes" data-hi="सभी कल्याणकारी योजनाएँ">All Welfare Schemes</h2>
-        <p class="sec-sub" id="schemeCountText"></p>
+    <!-- Panel 4: About -->
+    <section id="about" class="sec" aria-label="About Sarkari Sahayak">
+      <div class="sec-head">
+        <div>
+          <h2 data-en="About Sarkari Sahayak" data-hi="सरकारी सहायक के बारे में">About Sarkari Sahayak</h2>
+          <p class="sec-sub" data-en="Bilingual eligibility assistant for Indian government welfare schemes." data-hi="भारतीय सरकारी कल्याणकारी योजनाओं के लिए द्विभाषी पात्रता सहायक।">Bilingual eligibility assistant for Indian government welfare schemes.</p>
+        </div>
+        <button type="button" class="btn-primary-sm" data-jump="home" data-en="Start Eligibility Chat →" data-hi="पात्रता चैट शुरू करें →">Start Eligibility Chat →</button>
       </div>
-      <div class="filters" id="filters"></div>
-    </div>
-    <div class="scheme-grid" id="schemeGrid"></div>
-  </section>
-
-  <section id="history" class="sec">
-    <div class="sec-head reveal">
-      <div>
-        <h2 data-en="Recent Eligibility Checks" data-hi="हाल की पात्रता जाँच">Recent Eligibility Checks</h2>
-        <p class="sec-sub" data-en="Saved locally on this device for quick reference." data-hi="त्वरित संदर्भ के लिए आपके डिवाइस पर स्थानीय रूप से सहेजा गया।">Saved locally on this device for quick reference.</p>
+      <div class="about-grid">
+        <div class="panel about">
+          <h3 data-en="How It Works" data-hi="यह कैसे काम करता है">How It Works</h3>
+          <p data-en="Sarkari Sahayak asks 7 quick questions (age, gender, state, occupation, income, category, and disability status) and matches you with central and state welfare schemes, clearly showing why you qualify, required documents, and the official portal link." data-hi="सरकारी सहायक 7 छोटे प्रश्न (आयु, लिंग, राज्य, पेशा, आय, श्रेणी और दिव्यांगता) पूछकर आपको केंद्र और राज्य की कल्याणकारी योजनाओं से मिलाता है, और बताता है कि आप क्यों पात्र हैं, कौन से दस्तावेज़ चाहिए और आधिकारिक पोर्टल लिंक क्या है।">Sarkari Sahayak asks 7 quick questions (age, gender, state, occupation, income, category, and disability status) and matches you with central and state welfare schemes, clearly showing why you qualify, required documents, and the official portal link.</p>
+        </div>
+        <div class="panel about">
+          <h3 data-en="Verification & Disclaimer" data-hi="सत्यापन और अस्वीकरण">Verification & Disclaimer</h3>
+          <p data-en="Rules are sourced from public scheme pages on myScheme. Schemes marked as unverified have not yet been checked against an official page. This is an informational tool, not an official government service — always verify on the official portal before applying." data-hi="नियम myScheme के सार्वजनिक योजना पृष्ठों से लिए गए हैं। असत्यापित चिह्नित योजनाएँ अभी आधिकारिक पृष्ठ से जाँची नहीं गई हैं। यह केवल जानकारी के लिए है, आधिकारिक सरकारी सेवा नहीं — आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें।">Rules are sourced from public scheme pages on myScheme. Schemes marked as unverified have not yet been checked against an official page. This is an informational tool, not an official government service — always verify on the official portal before applying.</p>
+        </div>
       </div>
-      <button type="button" id="histClear" class="ghost" data-en="Clear history" data-hi="इतिहास मिटाएँ">Clear history</button>
-    </div>
-    <div id="histList" class="hist-grid"></div>
-  </section>
-
-  <section id="about" class="sec">
-    <div class="sec-head reveal">
-      <h2 data-en="About Sarkari Sahayak" data-hi="सरकारी सहायक के बारे में">About Sarkari Sahayak</h2>
-    </div>
-    <div class="about-grid reveal">
-      <div class="panel about">
-        <h3 data-en="How It Works" data-hi="यह कैसे काम करता है">How It Works</h3>
-        <p data-en="Sarkari Sahayak asks a few questions (age, gender, state, occupation, income, category, and disability status) and matches you with central and state welfare schemes, clearly showing why you qualify, required documents, and the official portal link." data-hi="सरकारी सहायक कुछ प्रश्न (आयु, लिंग, राज्य, पेशा, आय, श्रेणी और दिव्यांगता) पूछकर आपको केंद्र और राज्य की कल्याणकारी योजनाओं से मिलाता है, और बताता है कि आप क्यों पात्र हैं, कौन से दस्तावेज़ चाहिए और आधिकारिक पोर्टल लिंक क्या है।">Sarkari Sahayak asks a few questions (age, gender, state, occupation, income, category, and disability status) and matches you with central and state welfare schemes, clearly showing why you qualify, required documents, and the official portal link.</p>
-      </div>
-      <div class="panel about">
-        <h3 data-en="Verification & Disclaimer" data-hi="सत्यापन और अस्वीकरण">Verification & Disclaimer</h3>
-        <p data-en="Rules are sourced from public scheme pages on myScheme. Schemes marked as unverified have not yet been checked against an official page. This is an informational tool, not an official government service — always verify on the official portal before applying." data-hi="नियम myScheme के सार्वजनिक योजना पृष्ठों से लिए गए हैं। असत्यापित चिह्नित योजनाएँ अभी आधिकारिक पृष्ठ से जाँची नहीं गई हैं। यह केवल जानकारी के लिए है, आधिकारिक सरकारी सेवा नहीं — आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें।">Rules are sourced from public scheme pages on myScheme. Schemes marked as unverified have not yet been checked against an official page. This is an informational tool, not an official government service — always verify on the official portal before applying.</p>
-      </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </div>
 
 <script src="schemes.js"></script>
