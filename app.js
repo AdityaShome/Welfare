@@ -369,15 +369,15 @@
       bot(L(`I read that as ${money(+raw)} per year. Type the full amount if that's wrong.`, `मैंने इसे ${money(+raw)} प्रति वर्ष समझा। गलत हो तो पूरी राशि लिखें।`));
     }
     profile[s.key] = v; stepIdx++;
-    window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: { ...profile } } }));
+    window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: { ...profile }, stepIdx, total: STEPS.length, done: stepIdx >= STEPS.length } }));
     if (stepIdx < STEPS.length) ask(); else { setChips([]); showResults(); }
   }
 
   function start(keepGreeting) {
     profile = {}; stepIdx = 0; done = false; msgs.innerHTML = ""; setChips([]);
-    window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: {} } }));
-    bot(L("Namaste! 🙏 I'll help you find government welfare schemes you may be eligible for. I'll ask a few quick questions. You can type, tap an option, or use the 🎤 mic.",
-          "नमस्ते! 🙏 मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद करूँगा जिनके लिए आप पात्र हो सकते हैं। कुछ छोटे प्रश्न पूछूँगा। आप लिख सकते हैं, विकल्प चुन सकते हैं या 🎤 माइक उपयोग कर सकते हैं।"));
+    window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: {}, stepIdx: 0, total: STEPS.length, done: false } }));
+    bot(L("Namaste! 🙏 I'll help you find government welfare schemes you may be eligible for. I'll ask a few quick questions. You can type, tap an option, or use the mic.",
+          "नमस्ते! 🙏 मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद करूँगा जिनके लिए आप पात्र हो सकते हैं। कुछ छोटे प्रश्न पूछूँगा। आप लिख सकते हैं, विकल्प चुन सकते हैं या माइक उपयोग कर सकते हैं।"));
     ask();
   }
 
@@ -390,6 +390,8 @@
   }
   form.addEventListener("submit", e => { e.preventDefault(); handle(input.value); });
   micBtn.onclick = toggleMic;
+  const restartBtn = $("#restartBtn");
+  if (restartBtn) restartBtn.onclick = () => start(true);
   ttsBtn.onclick = () => { speakOn = !speakOn; localStorage.setItem("tts", speakOn ? "on" : "off"); if (!speakOn && "speechSynthesis" in window) speechSynthesis.cancel(); applyLangUI(); };
   langBtn.onclick = () => { lang = lang === "en" ? "hi" : "en"; localStorage.setItem("lang", lang); applyLangUI(); start(); };
 
