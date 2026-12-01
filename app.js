@@ -83,29 +83,43 @@
   /* ---------- conversation steps ---------- */
   const yn = () => [{ l: L("Yes", "हाँ"), v: "yes" }, { l: L("No", "नहीं"), v: "no" }];
   const STEPS = [
-    { key: "age", parse: parseAge,
-      q: () => L("How old are you? (age in years)", "आपकी आयु कितनी है? (वर्षों में)") },
-    { key: "gender", parse: parseGender,
+    {
+      key: "age", parse: parseAge,
+      q: () => L("How old are you? (age in years)", "आपकी आयु कितनी है? (वर्षों में)")
+    },
+    {
+      key: "gender", parse: parseGender,
       q: () => L("What is your gender?", "आपका लिंग क्या है?"),
-      chips: () => [{ l: L("Female", "महिला"), v: "female" }, { l: L("Male", "पुरुष"), v: "male" }, { l: L("Other", "अन्य"), v: "other" }] },
-    { key: "state", parse: parseState,
+      chips: () => [{ l: L("Female", "महिला"), v: "female" }, { l: L("Male", "पुरुष"), v: "male" }, { l: L("Other", "अन्य"), v: "other" }]
+    },
+    {
+      key: "state", parse: parseState,
       q: () => L("Which state or UT do you live in?", "आप किस राज्य/केंद्रशासित प्रदेश में रहते हैं?"),
-      hint: true },
-    { key: "occ", parse: parseOcc,
+      hint: true
+    },
+    {
+      key: "occ", parse: parseOcc,
       q: () => L("What best describes your occupation?", "आपका पेशा क्या है?"),
-      chips: () => Object.entries(OCC).map(([k, o]) => ({ l: tx(o), v: k })) },
-    { key: "income", parse: parseIncome,
+      chips: () => Object.entries(OCC).map(([k, o]) => ({ l: tx(o), v: k }))
+    },
+    {
+      key: "income", parse: parseIncome,
       q: () => L("What is your family's yearly income? Type an amount (e.g. 2 lakh, 150000) or pick a range.", "आपके परिवार की वार्षिक आय कितनी है? राशि लिखें (जैसे 2 लाख, 150000) या विकल्प चुनें।"),
       chips: () => [
         { l: L("Below ₹1 lakh", "₹1 लाख से कम"), v: "50000" },
         { l: "₹1 – 2.5 lakh", v: "175000" }, { l: "₹2.5 – 5 lakh", v: "375000" },
-        { l: "₹5 – 9 lakh", v: "700000" }, { l: L("Above ₹9 lakh", "₹9 लाख से अधिक"), v: "1200000" }] },
-    { key: "cat", parse: parseCat,
+        { l: "₹5 – 9 lakh", v: "700000" }, { l: L("Above ₹9 lakh", "₹9 लाख से अधिक"), v: "1200000" }]
+    },
+    {
+      key: "cat", parse: parseCat,
       q: () => L("Which social category do you belong to?", "आप किस श्रेणी से हैं?"),
-      chips: () => Object.entries(CATS).map(([k, c]) => ({ l: tx(c), v: k })) },
-    { key: "dis", parse: parseYesNo,
+      chips: () => Object.entries(CATS).map(([k, c]) => ({ l: tx(c), v: k }))
+    },
+    {
+      key: "dis", parse: parseYesNo,
       q: () => L("Do you have a disability (40% or more, certified)?", "क्या आपको प्रमाणित दिव्यांगता (40% या अधिक) है?"),
-      chips: yn }
+      chips: yn
+    }
   ];
   const BAD = {
     age: () => L("Please type your age as a number, like 34.", "कृपया आयु संख्या में लिखें, जैसे 34।"),
@@ -143,40 +157,366 @@
 
   /* ---------- voice ---------- */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  /* Hands-free voice mode: tap 🎤 once -> it listens after every spoken question until tapped again.
-   * The mic is paused while the bot is speaking (so it never hears itself), duplicate phrases are
-   * ignored, and every failure is explained instead of being swallowed. */
+  /* Hands-free voice mode: tap mic once -> it listens after every spoken question until tapped again.
+   * Uses native SpeechRecognition where available (Chrome/Edge/Safari) and falls back to Web Audio +
+   * in-browser Whisper (@huggingface/transformers) for Firefox and other browsers without SR. */
   let rec = null, voiceMode = false, listening = false, speaking = false;
   let speakId = 0, lastT = "", lastAt = 0, silent = 0, listenTimer = null, fileNoted = false;
 
-  function say(en, hi) { bubble(esc(L(en, hi)), "bot", ""); }   // visible message, not spoken
+  // Firefox / no-SR fallback state
+  let fbTranscriber = null, fbLoading = null, fbStream = null, fbCtx = null, fbProc = null, fbSrc = null, fbMute = null;
+  let fbChunks = [], fbHeard = false, fbLastSound = 0, fbStartedAt = 0, fbBusy = false;
 
-  function speak(text) {
-    if (!("speechSynthesis" in window)) { maybeListen(); return; }
-    stopListen();
-    speechSynthesis.cancel();
-    const id = ++speakId;
-    const u = new SpeechSynthesisUtterance(text.replace(/[₹•✓✗]/g, m => (m === "₹" ? "rupees " : "")));
-    u.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    const v = speechSynthesis.getVoices().find(v => v.lang.replace("_", "-").toLowerCase().startsWith(u.lang.toLowerCase()))
-           || speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith(lang));
-    if (v) u.voice = v;
-    speaking = true;
-    const done = () => { if (id === speakId) { speaking = false; maybeListen(); } };
-    u.onend = done; u.onerror = done;
-    speechSynthesis.speak(u);
+  // Neural TTS state (used automatically when browser only has robotic voices like Linux eSpeak)
+  let ttsKokoro = null, ttsKokoroLoad = null, ttsHin = null, ttsHinLoad = null;
+  let ttsCtx = null, ttsAudioEl = null, ttsSrc = null, ttsNoted = false;
+
+  function say(en, hi) { return bubble(esc(L(en, hi)), "bot", ""); }   // visible message, not spoken
+
+  function stopSpeaking() {
+    speakId++;
+    speaking = false;
+    if ("speechSynthesis" in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+    if (ttsAudioEl) { try { ttsAudioEl.pause(); ttsAudioEl.src = ""; } catch (e) {} ttsAudioEl = null; }
+    if (ttsSrc) { try { ttsSrc.onended = null; ttsSrc.stop(); } catch (e) {} ttsSrc = null; }
   }
 
-  function setMicUI() { micBtn.classList.toggle("on", voiceMode); micBtn.title = voiceMode ? L("Mic is ON – tap to turn off", "माइक चालू है – बंद करने के लिए दबाएँ") : L("Voice input", "वॉइस इनपुट"); }
+  function isRoboticVoice(v) {
+    return /\+|espeak|robosoft|klatt|mbrola|festival|speech-dispatcher/i.test(v.name || "");
+  }
 
-  function stopListen() { if (rec) { try { rec.abort(); } catch (e) {} } listening = false; }
+  function pickNaturalVoice(lg) {
+    if (!("speechSynthesis" in window)) return null;
+    const target = lg === "hi" ? "hi-in" : "en-in";
+    const voices = speechSynthesis.getVoices().filter(v => !isRoboticVoice(v));
+    const score = v => {
+      const vl = (v.lang || "").replace("_", "-").toLowerCase();
+      if (!vl.startsWith(lg)) return -1;
+      let s = vl === target ? 10 : vl.startsWith(lg) ? 5 : 0;
+      if (/natural|neural|online/i.test(v.name)) s += 30;
+      if (/google|microsoft|apple|samantha|lekha|swara|neerja|heera|rishi|kalpana|veena|aria|jenny/i.test(v.name)) s += 20;
+      if (!v.localService) s += 4;
+      return s;
+    };
+    let best = null, bs = -1;
+    for (const v of voices) { const sc = score(v); if (sc > bs) { bs = sc; best = v; } }
+    return best;
+  }
+
+  async function ensureNeuralTTS(lg) {
+    if (lg === "hi") {
+      if (ttsHin) return ttsHin;
+      if (ttsHinLoad) return ttsHinLoad;
+      if (!ttsNoted) {
+        ttsNoted = true;
+        say("Loading natural Hindi voice (one-time ~38 MB download, cached by your browser)…",
+            "प्राकृतिक हिन्दी आवाज़ लोड हो रही है (पहली बार ~38 MB डाउनलोड, ब्राउज़र में सहेजी जाएगी)…");
+      }
+      ttsHinLoad = (async () => {
+        try {
+          const { env, pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+          env.allowLocalModels = false;
+          if (env.backends && env.backends.onnx && env.backends.onnx.wasm) {
+            env.backends.onnx.wasm.numThreads = 1;
+            env.backends.onnx.wasm.proxy = false;
+          }
+          ttsHin = await pipeline("text-to-speech", "Xenova/mms-tts-hin", { dtype: "q8", device: "wasm" });
+          return ttsHin;
+        } finally { ttsHinLoad = null; }
+      })();
+      return ttsHinLoad;
+    }
+    if (ttsKokoro) return ttsKokoro;
+    if (ttsKokoroLoad) return ttsKokoroLoad;
+    if (!ttsNoted) {
+      ttsNoted = true;
+      say("Loading natural voice (one-time download, cached by your browser)…",
+          "प्राकृतिक आवाज़ लोड हो रही है (पहली बार डाउनलोड, ब्राउज़र में सहेजी जाएगी)…");
+    }
+    ttsKokoroLoad = (async () => {
+      try {
+        const { KokoroTTS } = await import("https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.min.js");
+        ttsKokoro = await KokoroTTS.from_pretrained("onnx-community/Kokoro-82M-v1.0-ONNX", {
+          dtype: "q8",
+          device: "wasm"
+        });
+        return ttsKokoro;
+      } finally { ttsKokoroLoad = null; }
+    })();
+    return ttsKokoroLoad;
+  }
+
+  function cleanSpeechText(text) {
+    return String(text)
+      .replace(/₹/g, lang === "hi" ? "रुपये " : "rupees ")
+      .replace(/[•✓✗⚠↻]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  async function speakNeural(text, lg, id) {
+    const clean = cleanSpeechText(text);
+    if (!clean) { speaking = false; maybeListen(); return; }
+    speaking = true;
+    const done = () => { if (id === speakId && speaking) { speaking = false; maybeListen(); } };
+    try {
+      const engine = await ensureNeuralTTS(lg);
+      if (id !== speakId) return;
+      if (lg === "hi") {
+        const out = await engine(clean);
+        if (id !== speakId) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!ttsCtx && AC) ttsCtx = new AC();
+        if (ttsCtx.state === "suspended") await ttsCtx.resume();
+        const buf = ttsCtx.createBuffer(1, out.audio.length, out.sampling_rate || 16000);
+        buf.getChannelData(0).set(out.audio);
+        const src = ttsCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ttsCtx.destination);
+        ttsSrc = src;
+        src.onended = () => { if (ttsSrc === src) ttsSrc = null; done(); };
+        src.start();
+      } else {
+        const audio = await engine.generate(clean, { voice: "af_heart" });
+        if (id !== speakId) return;
+        const url = URL.createObjectURL(audio.toBlob());
+        const el = new Audio(url);
+        ttsAudioEl = el;
+        const finish = () => { URL.revokeObjectURL(url); if (ttsAudioEl === el) ttsAudioEl = null; done(); };
+        el.onended = finish;
+        el.onerror = finish;
+        await el.play();
+      }
+    } catch (e) {
+      // Autoplay blocked before first user gesture or offline — fail silently without robotic voice
+      done();
+    }
+  }
+
+  let voicesReady = !("speechSynthesis" in window) || speechSynthesis.getVoices().length > 0;
+  if ("speechSynthesis" in window && !voicesReady) {
+    speechSynthesis.addEventListener("voiceschanged", () => { voicesReady = true; }, { once: true });
+  }
+
+  function speak(text) {
+    stopListen();
+    stopSpeaking();
+    const id = speakId;
+    if ("speechSynthesis" in window && !voicesReady && speechSynthesis.getVoices().length === 0) {
+      setTimeout(() => { if (id === speakId) speak(text); }, 250);
+      voicesReady = true;
+      return;
+    }
+    const natVoice = pickNaturalVoice(lang);
+    if (!natVoice) {
+      speakNeural(text, lang, id);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(cleanSpeechText(text));
+    u.lang = lang === "hi" ? "hi-IN" : "en-IN";
+    u.voice = natVoice;
+    speaking = true;
+    let timer = null;
+    const done = () => {
+      clearTimeout(timer);
+      if (id === speakId && speaking) { speaking = false; maybeListen(); }
+    };
+    timer = setTimeout(done, Math.min(15000, Math.max(3500, text.length * 85)));
+    u.onend = done; u.onerror = done;
+    try { speechSynthesis.speak(u); } catch (e) { done(); }
+  }
+
+  function setMicUI() {
+    micBtn.classList.toggle("on", voiceMode);
+    micBtn.classList.toggle("busy", fbBusy);
+    micBtn.title = fbBusy
+      ? L("Processing voice…", "आवाज़ प्रोसेस हो रही है…")
+      : voiceMode
+        ? L("Mic is ON – tap to turn off", "माइक चालू है – बंद करने के लिए दबाएँ")
+        : L("Voice input", "वॉइस इनपुट");
+  }
+
+  function stopFallbackCapture() {
+    if (fbProc) { try { fbProc.disconnect(); } catch (e) { } fbProc.onaudioprocess = null; fbProc = null; }
+    if (fbMute) { try { fbMute.disconnect(); } catch (e) { } fbMute = null; }
+    if (fbSrc) { try { fbSrc.disconnect(); } catch (e) { } fbSrc = null; }
+    if (fbCtx) { try { fbCtx.close(); } catch (e) { } fbCtx = null; }
+    if (fbStream) { fbStream.getTracks().forEach(t => t.stop()); fbStream = null; }
+    listening = false;
+  }
+
+  function stopListen() {
+    if (rec) { try { rec.abort(); } catch (e) { } }
+    stopFallbackCapture();
+    listening = false;
+  }
 
   function maybeListen() {
     clearTimeout(listenTimer);
-    listenTimer = setTimeout(() => { if (voiceMode && !speaking && !listening) startListen(); }, 500);
+    listenTimer = setTimeout(() => { if (voiceMode && !speaking && !listening && !fbBusy) startListen(); }, 500);
+  }
+
+  function resampleTo16k(chunks, fromRate) {
+    let total = 0;
+    for (const c of chunks) total += c.length;
+    const merged = new Float32Array(total);
+    let off = 0;
+    for (const c of chunks) { merged.set(c, off); off += c.length; }
+    if (fromRate === 16000) return merged;
+    const ratio = fromRate / 16000;
+    const outLen = Math.max(1, Math.floor(merged.length / ratio));
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const idx = i * ratio;
+      const i0 = Math.floor(idx), i1 = Math.min(i0 + 1, merged.length - 1);
+      const frac = idx - i0;
+      out[i] = merged[i0] + (merged[i1] - merged[i0]) * frac;
+    }
+    return out;
+  }
+
+  async function ensureWhisper() {
+    if (fbTranscriber) return fbTranscriber;
+    if (fbLoading) return fbLoading;
+    fbBusy = true; setMicUI();
+    const statusMsg = say(
+      "Loading offline speech recognition for Firefox (one-time ~40 MB download, cached by your browser)…",
+      "फ़ायरफ़ॉक्स के लिए ऑफ़लाइन वॉइस पहचान लोड हो रही है (पहली बार ~40 MB डाउनलोड, ब्राउज़र में सहेजी जाएगी)…"
+    );
+    fbLoading = (async () => {
+      try {
+        const { env, pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+        env.allowLocalModels = false;
+        fbTranscriber = await pipeline("automatic-speech-recognition", "onnx-community/whisper-tiny", {
+          dtype: "q8",
+          device: "wasm",
+          progress_callback: d => {
+            if (d && d.status === "progress" && typeof d.progress === "number") {
+              statusMsg.textContent = L(
+                `Loading speech recognition for Firefox… ${Math.round(d.progress)}%`,
+                `फ़ायरफ़ॉक्स वॉइस पहचान लोड हो रही है… ${Math.round(d.progress)}%`
+              );
+              msgs.scrollTop = msgs.scrollHeight;
+            }
+          }
+        });
+        statusMsg.textContent = L(
+          "Firefox voice input is ready. Speak now — pause briefly or tap the mic when done.",
+          "फ़ायरफ़ॉक्स वॉइस इनपुट तैयार है। अब बोलें — थोड़ा रुकें या बोलने के बाद माइक दबाएँ।"
+        );
+        msgs.scrollTop = msgs.scrollHeight;
+        return fbTranscriber;
+      } finally {
+        fbLoading = null;
+        fbBusy = false; setMicUI();
+      }
+    })();
+    return fbLoading;
+  }
+
+  async function finishFallbackUtterance(forceTranscribe = false) {
+    const rate = fbCtx ? fbCtx.sampleRate : 16000;
+    const chunks = fbChunks;
+    const heard = fbHeard || forceTranscribe;
+    fbChunks = []; fbHeard = false;
+    stopFallbackCapture();
+
+    if (!heard || !chunks.length) {
+      if (++silent >= 3) {
+        voiceMode = false; setMicUI();
+        say("Mic paused because I heard nothing. Tap the mic to continue.", "कुछ सुनाई नहीं दिया, इसलिए माइक रुका है। जारी रखने के लिए माइक दबाएँ।");
+      } else if (voiceMode && !speaking) {
+        maybeListen();
+      }
+      return;
+    }
+
+    fbBusy = true; setMicUI();
+    try {
+      const audio16k = resampleTo16k(chunks, rate);
+      const res = await fbTranscriber(audio16k, {
+        language: lang === "hi" ? "hindi" : "english",
+        task: "transcribe"
+      });
+      const t = (res && res.text ? res.text : "").replace(/\[[^\]]*\]|\([^)]*\)/g, "").trim();
+      const now = Date.now();
+      if (!t) {
+        if (++silent >= 3) {
+          voiceMode = false; setMicUI();
+          say("Mic paused because I heard nothing. Tap the mic to continue.", "कुछ सुनाई नहीं दिया, इसलिए माइक रुका है। जारी रखने के लिए माइक दबाएँ।");
+        }
+      } else if (!(t === lastT && now - lastAt < 4000)) {
+        lastT = t; lastAt = now; silent = 0;
+        handle(t, t);
+      }
+    } catch (err) {
+      voiceMode = false; setMicUI();
+      say("Could not transcribe speech (" + (err && err.message ? err.message : "error") + "). Tap the mic to try again.",
+        "आवाज़ को टेक्स्ट में बदला नहीं जा सका। फिर से कोशिश करने के लिए माइक दबाएँ।");
+    } finally {
+      fbBusy = false; setMicUI();
+      if (voiceMode && !speaking && !listening) maybeListen();
+    }
+  }
+
+  async function startFallbackListen() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !(window.AudioContext || window.webkitAudioContext)) {
+      voiceMode = false; setMicUI();
+      say("Voice input requires a browser with microphone support over HTTPS or http://localhost:5173.",
+        "वॉइस इनपुट के लिए HTTPS या http://localhost:5173 पर माइक समर्थन आवश्यक है।");
+      return;
+    }
+    try {
+      // Request microphone immediately during user gesture so Firefox shows the permission prompt right away
+      const streamPromise = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      const [, stream] = await Promise.all([ensureWhisper(), streamPromise]);
+      fbStream = stream;
+      if (!voiceMode) { stopFallbackCapture(); return; }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      fbCtx = new AC();
+      if (fbCtx.state === "suspended") await fbCtx.resume();
+      fbSrc = fbCtx.createMediaStreamSource(fbStream);
+      fbProc = fbCtx.createScriptProcessor(4096, 1, 1);
+      fbMute = fbCtx.createGain();
+      fbMute.gain.value = 0;
+      fbChunks = []; fbHeard = false; fbStartedAt = Date.now(); fbLastSound = Date.now();
+      listening = true;
+
+      fbProc.onaudioprocess = ev => {
+        if (!listening) return;
+        const data = ev.inputBuffer.getChannelData(0);
+        fbChunks.push(new Float32Array(data));
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+        const rms = Math.sqrt(sum / data.length);
+        const now = Date.now();
+        if (rms > 0.004) { fbHeard = true; fbLastSound = now; }
+        const elapsed = now - fbStartedAt;
+        if ((fbHeard && now - fbLastSound > 1500) || (!fbHeard && elapsed > 7000) || elapsed > 12000) {
+          finishFallbackUtterance(false);
+        }
+      };
+      fbSrc.connect(fbProc);
+      fbProc.connect(fbMute);
+      fbMute.connect(fbCtx.destination);
+    } catch (err) {
+      stopFallbackCapture();
+      voiceMode = false; setMicUI();
+      const nm = err && err.name ? err.name : "";
+      if (nm === "NotAllowedError" || nm === "PermissionDeniedError") {
+        say("Microphone access was denied. Allow Microphone in your browser address bar, then tap the mic again.",
+          "माइक की अनुमति अस्वीकार की गई। एड्रेस बार में माइक की अनुमति दें, फिर माइक दबाएँ।");
+      } else if (nm === "NotFoundError" || nm === "DevicesNotFoundError") {
+        say("No microphone was found. Please connect one.", "कोई माइक नहीं मिला। कृपया माइक जोड़ें।");
+      } else {
+        say("Could not start Firefox voice input (" + (err && err.message ? err.message : nm || "error") + "). Check your internet connection for first-time setup.",
+          "फ़ायरफ़ॉक्स वॉइस इनपुट शुरू नहीं हो सका। पहली बार सेटअप के लिए इंटरनेट कनेक्शन जाँचें।");
+      }
+    }
   }
 
   function startListen() {
+    if (!SR) { startFallbackListen(); return; }
     rec = new SR();
     rec.lang = lang === "hi" ? "hi-IN" : "en-IN";
     rec.continuous = false; rec.interimResults = false; rec.maxAlternatives = 1;
@@ -185,17 +525,17 @@
     rec.onerror = e => {
       listening = false;
       if (e.error === "no-speech") {
-        if (++silent >= 3) { voiceMode = false; setMicUI(); say("Mic paused because I heard nothing. Tap 🎤 to continue.", "कुछ सुनाई नहीं दिया, इसलिए माइक रुका है। जारी रखने के लिए 🎤 दबाएँ।"); }
+        if (++silent >= 3) { voiceMode = false; setMicUI(); say("Mic paused because I heard nothing. Tap the mic to continue.", "कुछ सुनाई नहीं दिया, इसलिए माइक रुका है। जारी रखने के लिए माइक दबाएँ।"); }
         return;
       }
       if (e.error === "aborted") return;
       voiceMode = false; setMicUI();
       if (e.error === "not-allowed" || e.error === "service-not-allowed")
-        say("Microphone access is blocked. Click the 🔒 icon in the address bar → allow Microphone, then tap 🎤 again. (Tip: open the app at http://localhost:5173 so the browser remembers this choice.)",
-            "माइक की अनुमति बंद है। एड्रेस बार में 🔒 पर क्लिक करके माइक की अनुमति दें, फिर 🎤 दबाएँ। (सुझाव: ऐप को http://localhost:5173 पर खोलें ताकि ब्राउज़र चुनाव याद रखे।)");
+        say("Microphone access is blocked. Click the lock icon in the address bar → allow Microphone, then tap the mic again. (Tip: open the app at http://localhost:5173 so the browser remembers this choice.)",
+          "माइक की अनुमति बंद है। एड्रेस बार में लॉक आइकन पर क्लिक करके माइक की अनुमति दें, फिर माइक दबाएँ। (सुझाव: ऐप को http://localhost:5173 पर खोलें ताकि ब्राउज़र चुनाव याद रखे।)");
       else if (e.error === "audio-capture") say("No microphone was found. Please connect one.", "कोई माइक नहीं मिला। कृपया माइक जोड़ें।");
       else if (e.error === "network") say("Voice recognition needs an internet connection (the browser uses an online speech service).", "वॉइस पहचान के लिए इंटरनेट चाहिए (ब्राउज़र ऑनलाइन सेवा उपयोग करता है)।");
-      else say("Voice input stopped (" + e.error + "). Tap 🎤 to try again.", "वॉइस इनपुट रुक गया (" + e.error + ")। फिर से 🎤 दबाएँ।");
+      else say("Voice input stopped (" + e.error + "). Tap the mic to try again.", "वॉइस इनपुट रुक गया (" + e.error + ")। फिर से माइक दबाएँ।");
     };
     rec.onresult = e => {
       const r = e.results[e.resultIndex]; if (!r || !r.isFinal) return;
@@ -208,15 +548,20 @@
   }
 
   function toggleMic() {
-    if (!SR) { say("Voice input isn't supported in this browser. Please use Chrome or Edge.", "इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है। कृपया Chrome या Edge उपयोग करें।"); return; }
-    if (voiceMode) { voiceMode = false; stopListen(); clearTimeout(listenTimer); setMicUI(); return; }
+    if (fbBusy) return;
+    if (voiceMode) {
+      voiceMode = false; clearTimeout(listenTimer); setMicUI();
+      if (!SR && listening && fbChunks.length) finishFallbackUtterance(true);
+      else stopListen();
+      return;
+    }
     if (location.protocol === "file:" && !fileNoted) {
       fileNoted = true;
       say("Note: you opened this as a local file, so the browser asks for the mic every time. Run  node serve.js  and open http://localhost:5173 to make it remember.",
-          "ध्यान दें: आपने इसे लोकल फ़ाइल के रूप में खोला है, इसलिए ब्राउज़र हर बार माइक की अनुमति माँगेगा। node serve.js चलाकर http://localhost:5173 खोलें।");
+        "ध्यान दें: आपने इसे लोकल फ़ाइल के रूप में खोला है, इसलिए ब्राउज़र हर बार माइक की अनुमति माँगेगा। node serve.js चलाकर http://localhost:5173 खोलें।");
     }
     voiceMode = true; silent = 0; setMicUI();
-    if ("speechSynthesis" in window) { speakId++; speechSynthesis.cancel(); speaking = false; }
+    stopSpeaking();
     startListen();
   }
 
@@ -238,13 +583,15 @@
     if (c.occ) {
       if (!c.occ.includes(p.occ)) fail.push({
         en: `For ${c.occ.map(k => OCC[k].en.toLowerCase()).join(" / ")} only; you are a ${OCC[p.occ].en.toLowerCase()}.`,
-        hi: `केवल ${c.occ.map(k => OCC[k].hi).join(" / ")} के लिए; आप ${OCC[p.occ].hi} हैं।` });
+        hi: `केवल ${c.occ.map(k => OCC[k].hi).join(" / ")} के लिए; आप ${OCC[p.occ].hi} हैं।`
+      });
       else pass.push({ en: `Your occupation (${OCC[p.occ].en}) is covered.`, hi: `आपका पेशा (${OCC[p.occ].hi}) इसमें शामिल है।` });
     }
     if (c.cat) {
       if (!c.cat.includes(p.cat)) fail.push({
         en: `For ${c.cat.map(k => CATS[k].en).join("/")} category only; you selected ${CATS[p.cat].en}.`,
-        hi: `केवल ${c.cat.map(k => CATS[k].hi).join("/")} श्रेणी के लिए; आपने ${CATS[p.cat].hi} चुना।` });
+        hi: `केवल ${c.cat.map(k => CATS[k].hi).join("/")} श्रेणी के लिए; आपने ${CATS[p.cat].hi} चुना।`
+      });
       else pass.push({ en: `Your category (${CATS[p.cat].en}) qualifies.`, hi: `आपकी श्रेणी (${CATS[p.cat].hi}) पात्र है।` });
     }
     if (c.inc != null) {
@@ -310,21 +657,21 @@
     const p = profile, { el, no } = runAll(p);
     const st = STATES.find(x => x[0] === p.state);
     bot(L(`Thanks! Based on your details (age ${p.age}, ${st[1]}, ${OCC[p.occ].en}, income ${money(p.income)}, ${CATS[p.cat].en}), you appear eligible for ${el.length} scheme(s).`,
-          `धन्यवाद! आपकी जानकारी (आयु ${p.age}, ${st[2]}, ${OCC[p.occ].hi}, आय ${money(p.income)}, ${CATS[p.cat].hi}) के अनुसार आप ${el.length} योजना(ओं) के लिए पात्र प्रतीत होते हैं।`));
+      `धन्यवाद! आपकी जानकारी (आयु ${p.age}, ${st[2]}, ${OCC[p.occ].hi}, आय ${money(p.income)}, ${CATS[p.cat].hi}) के अनुसार आप ${el.length} योजना(ओं) के लिए पात्र प्रतीत होते हैं।`));
     if (el.length) bubble(`<div class="cards">${el.map(x => eligibleCard(x.s, x.r)).join("")}</div>`, "bot wide", "");
     if (no.length) {
       bubble(`<div class="sec big">${L("Schemes you don't qualify for (and why)", "जिन योजनाओं के लिए आप पात्र नहीं हैं (और क्यों)")}</div>
         <div class="cards">${no.map(x => notCard(x.s, x.r)).join("")}</div>`, "bot wide", "");
     }
     bot(L("⚠ Eligibility is indicative, based on public guidelines. Please confirm on the official portal before applying. Type a scheme name to see why you do or don't qualify, or press Start over.",
-          "⚠ पात्रता सार्वजनिक दिशानिर्देशों पर आधारित एक संकेत है। आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें। किसी योजना का नाम लिखें, या फिर से शुरू करें।"));
+      "⚠ पात्रता सार्वजनिक दिशानिर्देशों पर आधारित एक संकेत है। आवेदन से पहले आधिकारिक पोर्टल पर पुष्टि करें। किसी योजना का नाम लिखें, या फिर से शुरू करें।"));
     setChips([{ l: L("↻ Start over", "↻ फिर से शुरू करें"), v: "__restart" }]);
     window.dispatchEvent(new CustomEvent("sahayak:results", { detail: { profile: { ...p }, ids: el.map(x => x.s.id) } }));
   }
 
   function explainScheme(text) {
     const t = norm(text).replace(/[^a-z0-9ऀ-ॿ ]/g, " ");
-    const words = t.split(/\s+/).filter(w => w.length > 2 && !["why","not","the","scheme","yojana","योजना","for","can","get","क्यों","नहीं"].includes(w));
+    const words = t.split(/\s+/).filter(w => w.length > 2 && !["why", "not", "the", "scheme", "yojana", "योजना", "for", "can", "get", "क्यों", "नहीं"].includes(w));
     if (!words.length) return false;
     let best = null, bs = 0;
     for (const s of SCHEMES) {
@@ -377,7 +724,7 @@
     profile = {}; stepIdx = 0; done = false; msgs.innerHTML = ""; setChips([]);
     window.dispatchEvent(new CustomEvent("sahayak:step", { detail: { profile: {}, stepIdx: 0, total: STEPS.length, done: false } }));
     bot(L("Namaste. I can help you find government welfare schemes you may be eligible for. Answer a few short questions by typing, selecting an option, or using the microphone.",
-          "नमस्ते। मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद कर सकता हूँ जिनके लिए आप पात्र हो सकते हैं। टाइप करके, विकल्प चुनकर या माइक का उपयोग करके कुछ छोटे प्रश्नों के उत्तर दें।"));
+      "नमस्ते। मैं आपको उन सरकारी कल्याणकारी योजनाओं को खोजने में मदद कर सकता हूँ जिनके लिए आप पात्र हो सकते हैं। टाइप करके, विकल्प चुनकर या माइक का उपयोग करके कुछ छोटे प्रश्नों के उत्तर दें।"));
     ask();
   }
 
@@ -396,7 +743,16 @@
   micBtn.onclick = toggleMic;
   const restartBtn = $("#restartBtn");
   if (restartBtn) restartBtn.onclick = () => start(true);
-  ttsBtn.onclick = () => { speakOn = !speakOn; localStorage.setItem("tts", speakOn ? "on" : "off"); if (!speakOn && "speechSynthesis" in window) speechSynthesis.cancel(); applyLangUI(); };
+  ttsBtn.onclick = () => {
+    speakOn = !speakOn; localStorage.setItem("tts", speakOn ? "on" : "off");
+    if (!speakOn) stopSpeaking();
+    else {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!ttsCtx && AC) { try { ttsCtx = new AC(); } catch (e) {} }
+      if (ttsCtx && ttsCtx.state === "suspended") { try { ttsCtx.resume().catch(() => {}); } catch (e) {} }
+    }
+    applyLangUI();
+  };
   langBtn.onclick = () => { lang = lang === "en" ? "hi" : "en"; localStorage.setItem("lang", lang); applyLangUI(); start(); };
 
   const dl = $("#statelist");
