@@ -9,6 +9,28 @@
   const PANELS = new Set(["home", "schemes", "history", "about"]);
   let activePanel = "home";
 
+  /* ---------- theme (light / dark) ---------- */
+  const THEME_KEY = "sahayak_theme";
+  const themeBtn = $("#themeToggle"), moonIc = $("#themeIconMoon"), sunIc = $("#themeIconSun"), themeLbl = $("#themeLabel");
+  function applyTheme(t) {
+    const dark = t === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    if (moonIc) moonIc.hidden = dark;
+    if (sunIc) sunIc.hidden = !dark;
+    if (themeLbl) themeLbl.textContent = dark ? L("Light", "लाइट") : L("Dark", "डार्क");
+    if (themeBtn) {
+      const label = dark ? L("Switch to light mode", "लाइट मोड पर जाएँ") : L("Switch to dark mode", "डार्क मोड पर जाएँ");
+      themeBtn.title = label;
+      themeBtn.setAttribute("aria-label", label);
+    }
+  }
+  themeBtn?.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(THEME_KEY, next);
+    applyTheme(next);
+  });
+  applyTheme(localStorage.getItem(THEME_KEY) || "light");
+
   /* ---------- panel switching ---------- */
   function showPanel(id, focusInput = false) {
     if (!PANELS.has(id)) id = "home";
@@ -82,6 +104,7 @@
     $$("[data-ph-en]").forEach(e => { e.placeholder = hi ? e.dataset.phHi : e.dataset.phEn; });
     $("#langEn").classList.toggle("on", !hi);
     $("#langHi").classList.toggle("on", hi);
+    applyTheme(document.documentElement.dataset.theme || "light");
     renderStepUI(lastStep);
     renderFilters();
     renderSchemes();
@@ -133,16 +156,16 @@
 
   /* ---------- popular schemes ---------- */
   const POP = [
-    ["pmay", '<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>'],
-    ["pmjay", '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>'],
-    ["pmkisan", '<svg viewBox="0 0 24 24"><path d="M12 22c4.97 0 9-4.03 9-9-4.97 0-9 4.03-9 9zM5.6 10.25c0 1.38 1.12 2.5 2.5 2.5.53 0 1.01-.16 1.42-.44l-.02.19c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5l-.02-.19c.4.28.89.44 1.42.44 1.38 0 2.5-1.12 2.5-2.5 0-1-.59-1.85-1.43-2.25.84-.4 1.43-1.25 1.43-2.25 0-1.38-1.12-2.5-2.5-2.5-.53 0-1.01.16-1.42.44l.02-.19C14.5 2.12 13.38 1 12 1S9.5 2.12 9.5 3.5l.02.19c-.4-.28-.89-.44-1.42-.44-1.38 0-2.5 1.12-2.5 2.5 0 1 .59 1.85 1.43 2.25-.84.4-1.43 1.25-1.43 2.25zM12 5.5c1.38 0 2.5 1.12 2.5 2.5s-1.12 2.5-2.5 2.5S9.5 9.38 9.5 8s1.12-2.5 2.5-2.5zM3 13c0 4.97 4.03 9 9 9 0-4.97-4.03-9-9-9z"/></svg>']
+    ["pmay", "ic-amber", '<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>'],
+    ["pmjay", "ic-emerald", '<svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-2 10h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/></svg>'],
+    ["pmkisan", "ic-cobalt", '<svg viewBox="0 0 24 24"><path d="M12 22c4.97 0 9-4.03 9-9-4.97 0-9 4.03-9 9zM5.6 10.25c0 1.38 1.12 2.5 2.5 2.5.53 0 1.01-.16 1.42-.44l-.02.19c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5l-.02-.19c.4.28.89.44 1.42.44 1.38 0 2.5-1.12 2.5-2.5 0-1-.59-1.85-1.43-2.25.84-.4 1.43-1.25 1.43-2.25 0-1.38-1.12-2.5-2.5-2.5-.53 0-1.01.16-1.42.44l.02-.19C14.5 2.12 13.38 1 12 1S9.5 2.12 9.5 3.5l.02.19c-.4-.28-.89-.44-1.42-.44-1.38 0-2.5 1.12-2.5 2.5 0 1 .59 1.85 1.43 2.25-.84.4-1.43 1.25-1.43 2.25zM12 5.5c1.38 0 2.5 1.12 2.5 2.5s-1.12 2.5-2.5 2.5S9.5 9.38 9.5 8s1.12-2.5 2.5-2.5zM3 13c0 4.97 4.03 9 9 9 0-4.97-4.03-9-9-9z"/></svg>']
   ];
   function renderPopular() {
-    $("#popular").innerHTML = POP.map(([id, svg]) => {
+    $("#popular").innerHTML = POP.map(([id, cls, svg]) => {
       const s = SCHEMES.find(x => x.id === id);
       if (!s) return "";
       return `<button type="button" class="pop" data-id="${id}">
-        <span class="ic">${svg}</span>
+        <span class="ic ${cls}">${svg}</span>
         <span><b>${esc(s.name[lang()].replace(/ \(.*\)$/, ""))}</b><small>${esc(s.benefit[lang()].slice(0, 38))}…</small></span>
         <span class="ar">→</span>
       </button>`;
@@ -180,7 +203,7 @@
     const v = VERIFIED[s.id], lg = lang();
     const st = s.crit.state ? STATES.find(x => x[0] === s.crit.state) : null;
     return `<div class="card ${hl ? "hl" : ""}" id="sc-${s.id}">
-      <div class="ctitle">${esc(s.name[lg])} <span class="tag">${s.level === "state" ? esc(st ? st[lg === "hi" ? 2 : 1] : "State") : L("Central", "केंद्र")}</span></div>
+      <div class="ctitle">${esc(s.name[lg])} <span class="tag ${s.level === "state" ? "tag-state" : "tag-central"}">${s.level === "state" ? esc(st ? st[lg === "hi" ? 2 : 1] : "State") : L("Central", "केंद्र")}</span></div>
       <div class="benefit">${esc(s.benefit[lg])}</div>
       <div class="sec">${L("Documents", "दस्तावेज़")}: <span style="font-weight:400">${s.docs.map(d => esc(DOCS[d][lg === "hi" ? 1 : 0])).join(", ")}</span></div>
       ${v

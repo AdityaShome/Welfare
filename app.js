@@ -290,7 +290,7 @@
 
   function eligibleCard(s, r) {
     return `<div class="card ok">
-      <div class="ctitle">${esc(tx(s.name))} <span class="tag">${s.level === "state" ? L("State", "राज्य") : L("Central", "केंद्र")}</span><span class="pill-ok">${L("Eligible", "पात्र")}</span></div>
+      <div class="ctitle">${esc(tx(s.name))} <span class="tag ${s.level === "state" ? "tag-state" : "tag-central"}">${s.level === "state" ? L("State", "राज्य") : L("Central", "केंद्र")}</span><span class="pill-ok">${L("Eligible", "पात्र")}</span></div>
       <div class="benefit">${esc(tx(s.benefit))}</div>
       <div class="sec">${L("Why you qualify", "आप क्यों पात्र हैं")}</div>${li(r.pass.map(tx))}
       ${r.note ? `<div class="note">${L("Note:", "ध्यान दें:")} ${esc(tx(r.note))}</div>` : ""}
